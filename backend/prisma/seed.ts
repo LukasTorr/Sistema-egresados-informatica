@@ -6,7 +6,7 @@ const prisma = new PrismaClient();
 
 const ESPECIALIDADES = [
   'Ingeniería Civil en Computación e Informática',
-  'Ingeniería de Ejecución en Computación e Informática',
+  'Ingeniería en Ciencia de Datos',
 ];
 
 async function main() {

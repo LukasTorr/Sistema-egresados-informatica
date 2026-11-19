@@ -2,20 +2,20 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CanalComunicacion } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { Recortar } from '../../common/transformadores';
 
-const recortar = ({ value }) => (typeof value === 'string' ? value.trim() : value);
 const sinFiltro = ({ value }) => (value === 0 || value === '0' || value === '' || value === null ? undefined : value);
 
 export class CrearComunicacionDto {
   @ApiProperty({ example: 'Encuentro de egresados 2026' })
-  @Transform(recortar)
+  @Recortar()
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)
   titulo: string;
 
   @ApiProperty({ example: 'Los invitamos al encuentro anual el 15 de noviembre en el auditorio...' })
-  @Transform(recortar)
+  @Recortar()
   @IsString()
   @IsNotEmpty()
   contenido: string;
@@ -23,7 +23,9 @@ export class CrearComunicacionDto {
   @ApiPropertyOptional({
     enum: CanalComunicacion,
     default: CanalComunicacion.PORTAL,
-    description: 'Por ahora solo se publica en el portal; el envío por correo queda para un sprint siguiente.',
+    description:
+      'PORTAL publica en el sistema. CORREO o PORTAL_Y_CORREO además envía el aviso al correo principal de cada ' +
+      'destinatario (requiere configurar SMTP en el .env).',
   })
   @IsOptional()
   @IsEnum(CanalComunicacion)
@@ -36,11 +38,19 @@ export class CrearComunicacionDto {
   @IsInt()
   id_especialidad?: number;
 
-  @ApiPropertyOptional({ example: 2024, description: 'Solo para egresados de este año de egreso (vacío o 0 = todos)' })
+  @ApiPropertyOptional({ example: 2018, description: 'Desde este año de egreso, inclusive (vacío = sin límite)' })
   @Transform(sinFiltro)
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1950)
-  anio_egreso?: number;
+  anio_egreso_desde?: number;
+
+  @ApiPropertyOptional({ example: 2024, description: 'Hasta este año de egreso, inclusive (vacío = sin límite)' })
+  @Transform(sinFiltro)
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1950)
+  anio_egreso_hasta?: number;
 }

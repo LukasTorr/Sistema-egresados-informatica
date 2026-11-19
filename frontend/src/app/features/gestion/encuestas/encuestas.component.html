@@ -1,0 +1,158 @@
+<header class="head head--fila">
+  <div>
+    <h1 class="head__title">Encuestas</h1>
+    <p class="head__subtitle">Créalas en la plataforma o enlaza un Google Forms, y asócialas a una actividad como el encuentro anual</p>
+  </div>
+  <button type="button" class="btn btn--primary" (click)="mostrarFormulario.set(!mostrarFormulario())">
+    {{ mostrarFormulario() ? 'Cerrar formulario' : '+ Nueva encuesta' }}
+  </button>
+</header>
+
+@if (mensajeOk()) {
+  <div class="alert alert--ok" role="status">{{ mensajeOk() }}</div>
+}
+@if (error()) {
+  <div class="alert alert--error" role="alert">{{ error() }}</div>
+}
+
+@if (mostrarFormulario()) {
+  <form [formGroup]="form" (ngSubmit)="crear()" novalidate>
+    <section class="card">
+      <h2 class="card__title">Nueva encuesta</h2>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="tabs__item" [class.is-active]="form.controls.modalidad.value === 'PLATAFORMA'"
+          (click)="form.controls.modalidad.setValue('PLATAFORMA')">En la plataforma</button>
+        <button type="button" class="tabs__item" [class.is-active]="form.controls.modalidad.value === 'FORMS'"
+          (click)="form.controls.modalidad.setValue('FORMS')">Google Forms</button>
+      </div>
+
+      <div class="row row--2">
+        <div class="field" [class.field--error]="invalido('titulo')">
+          <label for="titulo">Título *</label>
+          <input id="titulo" type="text" formControlName="titulo" maxlength="150" placeholder="Ej: Encuesta encuentro de egresados 2026" />
+        </div>
+        <div class="field">
+          <label for="id_actividad">Actividad asociada</label>
+          <select id="id_actividad" formControlName="id_actividad">
+            <option value="">Ninguna</option>
+            @for (a of actividades(); track a.id_actividad) {
+              <option [value]="a.id_actividad">{{ a.nombre }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="row row--2">
+        <div class="field">
+          <label for="descripcion">Descripción</label>
+          <input id="descripcion" type="text" formControlName="descripcion" placeholder="Texto que verá el egresado" />
+        </div>
+        <div class="field">
+          <label for="fecha_cierre">Cierra el</label>
+          <input id="fecha_cierre" type="date" formControlName="fecha_cierre" />
+        </div>
+      </div>
+
+      @if (form.controls.modalidad.value === 'FORMS') {
+        <div class="field">
+          <label for="url_forms">Enlace de Google Forms *</label>
+          <input id="url_forms" type="url" formControlName="url_forms" placeholder="https://forms.gle/…" />
+          <span class="field__hint">Los egresados abrirán este enlace; las respuestas quedan en Google Forms.</span>
+        </div>
+      } @else {
+        <div class="preguntas">
+          @for (p of preguntas.controls; track p; let i = $index) {
+            <div class="pregunta" [formGroup]="p">
+              <div class="pregunta__cab">
+                <strong>Pregunta {{ i + 1 }}</strong>
+                @if (preguntas.length > 1) {
+                  <button type="button" class="btn-tabla btn-tabla--peligro" (click)="quitarPregunta(i)">Quitar</button>
+                }
+              </div>
+              <div class="row row--3">
+                <div class="field">
+                  <label [for]="'enunciado' + i">Enunciado *</label>
+                  <input [id]="'enunciado' + i" type="text" formControlName="enunciado" maxlength="500" />
+                </div>
+                <div class="field">
+                  <label [for]="'tipo' + i">Tipo de respuesta</label>
+                  <select [id]="'tipo' + i" formControlName="tipo">
+                    @for (t of tiposPregunta; track t.valor) {
+                      <option [value]="t.valor">{{ t.etiqueta }}</option>
+                    }
+                  </select>
+                </div>
+                <label class="check">
+                  <input type="checkbox" formControlName="obligatoria" />
+                  Obligatoria
+                </label>
+              </div>
+              @if (p.get('tipo')?.value === 'OPCION_MULTIPLE') {
+                <div class="field">
+                  <label [for]="'opciones' + i">Opciones (una por línea)</label>
+                  <textarea [id]="'opciones' + i" rows="3" formControlName="opciones"></textarea>
+                </div>
+              }
+            </div>
+          }
+          <div>
+            <button type="button" class="btn-tabla" (click)="agregarPregunta()">+ Agregar pregunta</button>
+          </div>
+        </div>
+      }
+
+      <div class="acciones">
+        <button type="submit" class="btn btn--primary" [disabled]="enviando()">
+          {{ enviando() ? 'Publicando…' : 'Publicar encuesta' }}
+        </button>
+      </div>
+    </section>
+  </form>
+}
+
+<section class="card">
+  <h2 class="card__title">Encuestas publicadas</h2>
+  <div class="tabla-wrap">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Encuesta</th>
+          <th>Forma</th>
+          <th>Actividad</th>
+          <th>Respuestas</th>
+          <th>Estado</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (e of encuestas(); track e.id_encuesta) {
+          <tr>
+            <td><a [routerLink]="[e.id_encuesta]">{{ e.titulo }}</a></td>
+            <td>{{ e.modalidad === 'FORMS' ? 'Google Forms' : 'Plataforma' }}</td>
+            <td>
+              @if (e.actividad) {
+                <a [routerLink]="['../actividades', e.actividad.id_actividad]">{{ e.actividad.nombre }}</a>
+              } @else { — }
+            </td>
+            <td>{{ e.modalidad === 'FORMS' ? 'En Google Forms' : e._count.respuestas }}</td>
+            <td>
+              @if (e.activa) {
+                <span class="estado">Abierta</span>
+                @if (e.fecha_cierre) { <span class="texto-suave">hasta {{ fechaHora(e.fecha_cierre) }}</span> }
+              } @else {
+                <span class="estado estado--off">Cerrada</span>
+              }
+            </td>
+            <td class="tabla__accion">
+              <a class="btn-tabla" [routerLink]="[e.id_encuesta]">Resultados</a>
+              <button type="button" class="btn-tabla" (click)="alternarActiva(e)">{{ e.activa ? 'Cerrar' : 'Reabrir' }}</button>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6" class="tabla__vacia">Todavía no hay encuestas.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>

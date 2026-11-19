@@ -149,6 +149,10 @@ form {
   color: #c0392b;
 }
 
+.field__hint--info {
+  color: #5b6577;
+}
+
 .btn {
   height: 48px;
   border-radius: 8px;

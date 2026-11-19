@@ -5,6 +5,8 @@ import { RouterLink } from '@angular/router';
 import { Observable, forkJoin, of } from 'rxjs';
 
 import { API_URL, mensajeError } from '../../../core/api';
+import { fechaLarga } from '../../../core/formato';
+import { CatalogosService } from '../../../core/services/catalogos.service';
 
 interface Telefono {
   id_telefono: number;
@@ -29,7 +31,10 @@ interface Egresado {
   ciudad_residencia: string | null;
   anio_ingreso: number | null;
   anio_egreso: number | null;
+  id_especialidad: number | null;
   especialidad: { nombre: string } | null;
+  puede_editar_egreso: boolean;
+  edicion_egreso_hasta: string;
   correos: { correo: string; es_principal: boolean }[];
   telefonos: Telefono[];
   situaciones: Situacion[];
@@ -51,6 +56,8 @@ export class PerfilComponent {
   readonly guardando = signal(false);
   readonly mensajeOk = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly especialidades = inject(CatalogosService).especialidades;
+  readonly anios = Array.from({ length: new Date().getFullYear() - 1989 }, (_, i) => new Date().getFullYear() - i);
 
   readonly estados = [
     { valor: 'EMPLEADO', etiqueta: 'Empleado/a' },
@@ -73,6 +80,9 @@ export class PerfilComponent {
   readonly form = this.fb.nonNullable.group({
     apellido_materno: [''],
     ciudad_residencia: [''],
+    id_especialidad: [''],
+    anio_ingreso: [''],
+    anio_egreso: [''],
     telefono: [''],
     estado_laboral: ['EMPLEADO'],
     empresa: [''],
@@ -83,6 +93,8 @@ export class PerfilComponent {
   constructor() {
     this.cargar();
   }
+
+  readonly fechaLimite = fechaLarga;
 
   get situacionActual(): Situacion | undefined {
     return this.egresado()?.situaciones.find((s) => s.es_actual);
@@ -103,6 +115,9 @@ export class PerfilComponent {
         this.form.reset({
           apellido_materno: e.apellido_materno ?? '',
           ciudad_residencia: e.ciudad_residencia ?? '',
+          id_especialidad: e.id_especialidad ? String(e.id_especialidad) : '',
+          anio_ingreso: e.anio_ingreso ? String(e.anio_ingreso) : '',
+          anio_egreso: e.anio_egreso ? String(e.anio_egreso) : '',
           telefono: tel?.telefono ?? '',
           estado_laboral: sit?.estado_laboral ?? 'EMPLEADO',
           empresa: sit?.empresa ?? '',
@@ -129,11 +144,29 @@ export class PerfilComponent {
     const base = `${API_URL}/egresados/${e.id_egresado}`;
     const peticiones: Observable<unknown>[] = [];
 
-    if (v.apellido_materno !== (e.apellido_materno ?? '') || v.ciudad_residencia !== (e.ciudad_residencia ?? '')) {
+    // Los datos de egreso solo se envían mientras el egresado está dentro de su año de edición.
+    const egreso = e.puede_editar_egreso
+      ? {
+          id_especialidad: v.id_especialidad ? Number(v.id_especialidad) : undefined,
+          anio_ingreso: v.anio_ingreso ? Number(v.anio_ingreso) : undefined,
+          anio_egreso: v.anio_egreso ? Number(v.anio_egreso) : undefined,
+        }
+      : {};
+    const cambioEgreso =
+      e.puede_editar_egreso &&
+      (egreso.id_especialidad !== (e.id_especialidad ?? undefined) ||
+        egreso.anio_ingreso !== (e.anio_ingreso ?? undefined) ||
+        egreso.anio_egreso !== (e.anio_egreso ?? undefined));
+    if (
+      cambioEgreso ||
+      v.apellido_materno !== (e.apellido_materno ?? '') ||
+      v.ciudad_residencia !== (e.ciudad_residencia ?? '')
+    ) {
       peticiones.push(
         this.http.patch(`${API_URL}/egresados/me`, {
           apellido_materno: v.apellido_materno || undefined,
           ciudad_residencia: v.ciudad_residencia || undefined,
+          ...(cambioEgreso ? egreso : {}),
         }),
       );
     }

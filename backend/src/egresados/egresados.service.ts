@@ -5,9 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EstadoPerfil, Prisma, RolCuenta } from '@prisma/client';
+import { EstadoLaboral, EstadoPerfil, Prisma, RolCuenta } from '@prisma/client';
 import { AuthService } from '../auth/auth.service';
 import { UsuarioToken } from '../common/decorators/usuario-actual.decorator';
+import { rangoPagina, respuestaPaginada } from '../common/utils/paginacion.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ActualizarCorreoDto,
@@ -15,7 +16,11 @@ import {
   CorreoDto,
   TelefonoDto,
 } from './dto/contacto.dto';
-import { ActualizarEgresadoDto, ActualizarMiPerfilDto } from './dto/actualizar-egresado.dto';
+import {
+  ActualizarEgresadoDto,
+  ActualizarMiPerfilDto,
+  CAMPOS_EGRESO,
+} from './dto/actualizar-egresado.dto';
 import { CrearEgresadoDto } from './dto/crear-egresado.dto';
 import { FiltroEgresadosDto } from './dto/filtro-egresados.dto';
 import {
@@ -44,6 +49,13 @@ const CAMPOS_AUDITADOS = [
 ] as const;
 
 type Tx = Prisma.TransactionClient;
+
+const UN_ANIO_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** Fecha hasta la que el egresado puede modificar sus datos de egreso (1 año desde su registro). */
+export function limiteEdicionEgreso(fecha_creacion: Date): Date {
+  return new Date(fecha_creacion.getTime() + UN_ANIO_MS);
+}
 
 @Injectable()
 export class EgresadosService {
@@ -127,9 +139,13 @@ export class EgresadosService {
 
   // HU-02: consultar
   async listar(filtro: FiltroEgresadosDto) {
+    const rango =
+      filtro.anio_egreso_desde || filtro.anio_egreso_hasta
+        ? { gte: filtro.anio_egreso_desde, lte: filtro.anio_egreso_hasta }
+        : undefined;
     const where: Prisma.egresadoWhereInput = {
       id_especialidad: filtro.id_especialidad,
-      anio_egreso: filtro.anio_egreso,
+      anio_egreso: filtro.anio_egreso ?? rango,
       estado_perfil: filtro.estado_perfil,
     };
     if (filtro.estado_laboral) {
@@ -156,17 +172,41 @@ export class EgresadosService {
           situaciones: { where: { es_actual: true } },
         },
         orderBy: [{ apellido_paterno: 'asc' }, { nombres: 'asc' }],
-        skip: (filtro.pagina - 1) * filtro.por_pagina,
-        take: filtro.por_pagina,
+        ...rangoPagina(filtro),
       }),
     ]);
 
+    return respuestaPaginada(filtro, total, datos);
+  }
+
+  // Panel de Jefatura: cifras reales del directorio (antes eran valores de ejemplo).
+  async metricas() {
+    const conTrabajo = [EstadoLaboral.EMPLEADO, EstadoLaboral.INDEPENDIENTE];
+    const [total, completos, conSituacion, trabajando, participantes, encuestados, informes] =
+      await this.prisma.$transaction([
+        this.prisma.egresado.count(),
+        this.prisma.egresado.count({ where: { estado_perfil: EstadoPerfil.ACTIVO } }),
+        this.prisma.egresado.count({ where: { situaciones: { some: { es_actual: true } } } }),
+        this.prisma.egresado.count({
+          where: { situaciones: { some: { es_actual: true, estado_laboral: { in: conTrabajo } } } },
+        }),
+        this.prisma.egresado.count({ where: { asistencias: { some: { asistio: true } } } }),
+        this.prisma.egresado.count({ where: { respuestas: { some: {} } } }),
+        this.prisma.informe_cierre.aggregate({ _avg: { porcentaje_asistencia: true }, _count: { _all: true } }),
+      ]);
+    const porcentaje = (parte: number, base: number) => (base ? Math.round((parte / base) * 100) : 0);
     return {
-      total,
-      pagina: filtro.pagina,
-      por_pagina: filtro.por_pagina,
-      total_paginas: Math.ceil(total / filtro.por_pagina),
-      datos,
+      total_egresados: total,
+      perfiles_completos: completos,
+      porcentaje_perfiles_completos: porcentaje(completos, total),
+      con_situacion_laboral: conSituacion,
+      porcentaje_empleabilidad: porcentaje(trabajando, conSituacion),
+      participantes_actividades: participantes,
+      porcentaje_participacion: porcentaje(participantes, total),
+      egresados_encuestados: encuestados,
+      porcentaje_respuesta_encuestas: porcentaje(encuestados, total),
+      informes_cierre: informes._count._all,
+      asistencia_promedio: Math.round(Number(informes._avg.porcentaje_asistencia ?? 0)),
     };
   }
 
@@ -176,7 +216,27 @@ export class EgresadosService {
       include: INCLUDE_DETALLE,
     });
     if (!egresado) throw new NotFoundException('Egresado no encontrado');
-    return egresado;
+    const limite = limiteEdicionEgreso(egresado.fecha_creacion);
+    return {
+      ...egresado,
+      edicion_egreso_hasta: limite,
+      puede_editar_egreso: limite > new Date(),
+    };
+  }
+
+  // El egresado edita su perfil; los datos de egreso solo durante el primer año.
+  async actualizarMiPerfil(usuario: UsuarioToken, dto: ActualizarMiPerfilDto) {
+    const id_egresado = this.idPropio(usuario);
+    const actual = await this.existeOFalla(id_egresado);
+    const tocaEgreso = CAMPOS_EGRESO.some(
+      (campo) => dto[campo] !== undefined && dto[campo] !== actual[campo],
+    );
+    if (tocaEgreso && limiteEdicionEgreso(actual.fecha_creacion) <= new Date()) {
+      throw new ForbiddenException(
+        'Ya pasó el año que tenías para modificar tus datos de egreso. Pide el cambio a la Secretaría.',
+      );
+    }
+    return this.actualizar(id_egresado, dto, usuario);
   }
 
   async historial(id_egresado: number) {

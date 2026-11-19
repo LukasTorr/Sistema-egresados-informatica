@@ -21,39 +21,38 @@ interface ConfigRol {
   items: ItemMenu[];
 }
 
+// Páginas de gestión que comparten la Jefatura de Carrera y la Secretaría.
 const ITEMS_GESTION = (base: string): ItemMenu[] => [
-  { etiqueta: 'Inicio', ruta: base, exacto: true },
   { etiqueta: 'Directorio', ruta: `${base}/directorio`, exacto: false },
   { etiqueta: 'Registrar egresado', ruta: `${base}/registrar`, exacto: false },
   { etiqueta: 'Carga masiva', ruta: `${base}/carga-masiva`, exacto: false },
   { etiqueta: 'Comunicaciones', ruta: `${base}/comunicaciones`, exacto: false },
   { etiqueta: 'Ofertas laborales', ruta: `${base}/ofertas`, exacto: false },
   { etiqueta: 'Actividades', ruta: `${base}/actividades`, exacto: false },
-  { etiqueta: 'Encuestas e informes', ruta: `${base}/encuestas`, exacto: false },
+  { etiqueta: 'Encuestas', ruta: `${base}/encuestas`, exacto: false },
+  { etiqueta: 'Informes de cierre', ruta: `${base}/informes`, exacto: false },
 ];
 
+const CONFIG_JEFATURA: ConfigRol = {
+  titulo: 'Jefatura',
+  cargoPorDefecto: 'Jefatura de Carrera',
+  admin: true,
+  items: [
+    { etiqueta: 'Panel de métricas', ruta: '/jefatura', exacto: true },
+    ...ITEMS_GESTION('/jefatura'),
+    { etiqueta: 'Cuentas del personal', ruta: '/jefatura/funcionarios', exacto: false },
+  ],
+};
+
 const CONFIG: Record<string, ConfigRol> = {
-  administrador: {
-    titulo: 'Administración',
-    cargoPorDefecto: 'Administrador',
-    admin: true,
-    items: [...ITEMS_GESTION('/admin'), { etiqueta: 'Funcionarios', ruta: '/admin/funcionarios', exacto: false }],
-  },
+  // Sesiones antiguas con rol "administrador" se muestran como Jefatura.
+  administrador: CONFIG_JEFATURA,
+  jefe_carrera: CONFIG_JEFATURA,
   secretaria: {
     titulo: 'Secretaría',
     cargoPorDefecto: 'Secretaría DICI',
     admin: true,
-    items: ITEMS_GESTION('/secretaria'),
-  },
-  jefe_carrera: {
-    titulo: 'Jefatura',
-    cargoPorDefecto: 'Jefatura de Carrera',
-    admin: true,
-    items: [
-      { etiqueta: 'Panel de métricas', ruta: '/jefatura', exacto: true },
-      { etiqueta: 'Directorio', ruta: '/jefatura/directorio', exacto: false },
-      { etiqueta: 'Informes de cierre', ruta: '/jefatura/informes', exacto: false },
-    ],
+    items: [{ etiqueta: 'Inicio', ruta: '/secretaria', exacto: true }, ...ITEMS_GESTION('/secretaria')],
   },
   egresado: {
     titulo: 'Egresado',
@@ -118,7 +117,6 @@ export class PanelLayoutComponent {
   // Rol de la cuenta para el título del menú; un funcionario se muestra con su cargo.
   readonly rolVisible = computed(() => {
     const u = this.usuario();
-    if (u?.rolCuenta === 'ADMINISTRADOR') return 'Administrador';
     if (u?.rolCuenta === 'EGRESADO') return 'Egresado';
     return this.cargo();
   });
@@ -156,6 +154,13 @@ export class PanelLayoutComponent {
     const item = [...items].reverse().find((m) => url.startsWith(m.ruta));
     const fuera = url.endsWith('/ajustes') ? 'Ajustes' : null;
     this.seccionActual.set(fuera ?? item?.etiqueta ?? items[0].etiqueta);
+  }
+
+  /** Buscador de la barra superior: abre el directorio filtrado (HU-02). */
+  buscarEgresado(input: HTMLInputElement): void {
+    const busqueda = input.value.trim();
+    this.router.navigate([`${this.rutaBase()}/directorio`], { queryParams: busqueda ? { busqueda } : {} });
+    input.value = '';
   }
 
   pedirConfirmacionCierreSesion(): void {

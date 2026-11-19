@@ -9,13 +9,15 @@ export type RolUsuario =
 export type RolCuenta = 'ADMINISTRADOR' | 'FUNCIONARIO' | 'EGRESADO';
 
 export interface CredencialesLogin {
-  correo: string;
+  /** Correo o, para los egresados, RUT. */
+  usuario: string;
   clave: string;
 }
 
 export interface ActivacionCuenta {
   rut: string;
-  correo: string;
+  /** Opcional: si no se indica, se usa el correo que registró la Secretaría. */
+  correo?: string;
   clave: string;
 }
 

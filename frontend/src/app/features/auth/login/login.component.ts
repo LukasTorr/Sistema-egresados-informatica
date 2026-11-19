@@ -18,11 +18,11 @@ export class LoginComponent {
   readonly error = signal<string | null>(null);
   readonly ingresando = signal(false);
 
-  ingresar(correo: string, clave: string): void {
+  ingresar(usuario: string, clave: string): void {
     this.error.set(null);
     this.ingresando.set(true);
 
-    this.auth.login({ correo, clave }).subscribe({
+    this.auth.login({ usuario, clave }).subscribe({
       next: (usuario) => {
         this.ingresando.set(false);
         this.auth.usuarioActual.set(usuario);

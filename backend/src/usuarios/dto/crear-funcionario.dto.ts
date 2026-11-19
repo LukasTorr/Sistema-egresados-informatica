@@ -1,11 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CargoFuncionario, RolCuenta, RolFuncionario } from '@prisma/client';
-import { Transform } from 'class-transformer';
-import { IsEmail, IsEnum, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { CargoFuncionario } from '@prisma/client';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { Minusculas } from '../../common/transformadores';
+
+// El cliente definió dos actores del personal: Jefatura de Carrera y Secretaría.
+export const CARGOS_PERMITIDOS = [CargoFuncionario.JEFE_CARRERA, CargoFuncionario.SECRETARIA] as const;
 
 export class CrearFuncionarioDto {
   @ApiProperty({ example: 'secretaria@icci.cl' })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @Minusculas()
   @IsEmail()
   correo: string;
 
@@ -13,13 +16,6 @@ export class CrearFuncionarioDto {
   @IsString()
   @MinLength(8)
   contrasena: string;
-
-  @ApiProperty({
-    enum: [RolCuenta.ADMINISTRADOR, RolCuenta.FUNCIONARIO],
-    description: 'Rol de la cuenta para el inicio de sesión',
-  })
-  @IsIn([RolCuenta.ADMINISTRADOR, RolCuenta.FUNCIONARIO])
-  rol: RolCuenta;
 
   @ApiProperty({ example: 'María José' })
   @IsString()
@@ -39,11 +35,12 @@ export class CrearFuncionarioDto {
   @MaxLength(60)
   apellido_materno?: string;
 
-  @ApiProperty({ enum: CargoFuncionario })
-  @IsEnum(CargoFuncionario)
-  cargo: CargoFuncionario;
-
-  @ApiProperty({ enum: RolFuncionario })
-  @IsEnum(RolFuncionario)
-  rol_funcionario: RolFuncionario;
+  @ApiProperty({
+    enum: CARGOS_PERMITIDOS,
+    description:
+      'JEFE_CARRERA tiene todos los permisos (incluida la gestión de cuentas); SECRETARIA gestiona egresados, ' +
+      'comunicaciones, actividades y encuestas.',
+  })
+  @IsIn(CARGOS_PERMITIDOS, { message: 'cargo debe ser JEFE_CARRERA o SECRETARIA' })
+  cargo: (typeof CARGOS_PERMITIDOS)[number];
 }

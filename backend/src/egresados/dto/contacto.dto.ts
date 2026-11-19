@@ -1,13 +1,11 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { TipoCorreo, TipoTelefono } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { IsBoolean, IsEmail, IsEnum, IsOptional, Matches, MaxLength } from 'class-validator';
-
-const recortar = ({ value }) => (typeof value === 'string' ? value.trim() : value);
+import { Recortar, Minusculas } from '../../common/transformadores';
 
 export class CorreoDto {
   @ApiProperty({ example: 'juan.perez@gmail.com' })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @Minusculas()
   @IsEmail({}, { message: 'correo debe ser un correo válido' })
   @MaxLength(150)
   correo: string;
@@ -25,7 +23,7 @@ export class CorreoDto {
 
 export class TelefonoDto {
   @ApiProperty({ example: '+56912345678' })
-  @Transform(recortar)
+  @Recortar()
   @Matches(/^\+?[0-9 ]{8,15}$/, {
     message: 'telefono debe tener entre 8 y 15 dígitos (puede empezar con +)',
   })

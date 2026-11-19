@@ -1,15 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { mensajeError } from '../../core/api';
 import { AuthService } from '../../core/services/auth.service';
+import { clavesCoinciden } from '../../core/validators/claves.validator';
 import { TemaService } from '../../core/services/tema.service';
-
-function clavesCoinciden(group: AbstractControl) {
-  const { nueva, confirmacion } = group.value;
-  return nueva && confirmacion && nueva !== confirmacion ? { noCoinciden: true } : null;
-}
 
 const NOMBRE_ROL: Record<string, string> = {
   secretaria: 'Secretaría',
@@ -44,7 +40,7 @@ export class AjustesComponent {
       nueva: ['', [Validators.required, Validators.minLength(8)]],
       confirmacion: ['', Validators.required],
     },
-    { validators: clavesCoinciden },
+    { validators: clavesCoinciden() },
   );
 
   claveInvalida(campo: 'actual' | 'nueva' | 'confirmacion'): boolean {

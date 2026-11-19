@@ -15,21 +15,22 @@ export class UsuariosController {
   constructor(private readonly usuariosService: UsuariosService) {}
 
   @Post('funcionarios')
-  @ApiOperation({ summary: 'Crear cuenta de administrador o funcionario (solo ADMINISTRADOR)',
-    description: 'La contraseña es inicial: el funcionario debe cambiarla la primera vez que inicia sesión.',
+  @ApiOperation({
+    summary: 'Crear cuenta de Jefatura de Carrera o Secretaría (solo Jefatura)',
+    description: 'La contraseña es inicial: la persona debe cambiarla la primera vez que inicia sesión.',
   })
   crearFuncionario(@Body() dto: CrearFuncionarioDto) {
     return this.usuariosService.crearFuncionario(dto);
   }
 
   @Get()
-  @ApiOperation({ summary: 'Listar todas las cuentas (solo ADMINISTRADOR)' })
+  @ApiOperation({ summary: 'Listar todas las cuentas (solo Jefatura)' })
   listar() {
     return this.usuariosService.listar();
   }
 
   @Patch(':id_cuenta/estado')
-  @ApiOperation({ summary: 'Activar o desactivar una cuenta (solo ADMINISTRADOR)' })
+  @ApiOperation({ summary: 'Activar o desactivar una cuenta (solo Jefatura)' })
   cambiarEstado(
     @Param('id_cuenta', ParseIntPipe) id_cuenta: number,
     @Body() dto: CambiarEstadoCuentaDto,

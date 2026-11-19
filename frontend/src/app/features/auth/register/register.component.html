@@ -10,7 +10,7 @@
   <section class="auth-panel">
     <div class="auth-panel__card auth-panel__card--wide">
       <h2 class="auth-panel__title">Activar cuenta de egresado</h2>
-      <p class="auth-panel__subtitle">Usa el RUT y el correo con que la Secretaría te registró y elige tu contraseña.</p>
+      <p class="auth-panel__subtitle">Ingresa el RUT con que la Secretaría te registró y elige tu contraseña. Después podrás entrar con tu RUT o tu correo.</p>
 
       <form [formGroup]="form" (ngSubmit)="crearCuenta()" novalidate>
         @if (errorServidor()) {
@@ -24,9 +24,13 @@
         </div>
 
         <div class="field" [class.field--error]="invalido('correo')">
-          <label for="correo">Correo electrónico*</label>
+          <label for="correo">Correo electrónico (opcional)</label>
           <input id="correo" type="email" formControlName="correo" autocomplete="email" placeholder="nombre@correo.cl" />
-          @if (invalido('correo')) { <span class="field__hint">Ingrese un correo válido</span> }
+          @if (invalido('correo')) {
+            <span class="field__hint">Ingrese un correo válido</span>
+          } @else {
+            <span class="field__hint field__hint--info">Déjalo vacío para usar el correo que tiene registrado la Secretaría.</span>
+          }
         </div>
 
         <div class="field-row">
@@ -56,4 +60,4 @@
       </p>
     </div>
   </section>
-</div>
+</div>

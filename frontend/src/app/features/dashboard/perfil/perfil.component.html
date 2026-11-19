@@ -36,20 +36,54 @@
           <input type="text" [value]="e.rut" disabled />
         </div>
         <div class="field">
-          <label>Especialidad</label>
-          <input type="text" [value]="e.especialidad?.nombre ?? '—'" disabled />
-        </div>
-      </div>
-      <div class="row row--2">
-        <div class="field">
-          <label>Años de ingreso y egreso</label>
-          <input type="text" [value]="(e.anio_ingreso ?? '—') + ' / ' + (e.anio_egreso ?? '—')" disabled />
-        </div>
-        <div class="field">
           <label for="ciudad_residencia">Ciudad de residencia</label>
           <input id="ciudad_residencia" type="text" formControlName="ciudad_residencia" />
         </div>
       </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card__title">Datos de egreso</h2>
+      @if (e.puede_editar_egreso) {
+        <p class="aviso-plazo">Puedes corregir estos datos hasta el {{ fechaLimite(e.edicion_egreso_hasta) }} (1 año desde tu registro).</p>
+        <div class="row row--3">
+          <div class="field">
+            <label for="id_especialidad">Especialidad</label>
+            <select id="id_especialidad" formControlName="id_especialidad">
+              <option value="">Sin especificar</option>
+              @for (esp of especialidades(); track esp.id_especialidad) {
+                <option [value]="esp.id_especialidad">{{ esp.nombre }}</option>
+              }
+            </select>
+          </div>
+          <div class="field">
+            <label for="anio_ingreso">Año de ingreso</label>
+            <select id="anio_ingreso" formControlName="anio_ingreso">
+              <option value="">—</option>
+              @for (a of anios; track a) { <option [value]="a">{{ a }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="anio_egreso">Año de egreso</label>
+            <select id="anio_egreso" formControlName="anio_egreso">
+              <option value="">—</option>
+              @for (a of anios; track a) { <option [value]="a">{{ a }}</option> }
+            </select>
+          </div>
+        </div>
+      } @else {
+        <p class="aviso-plazo">El plazo de 1 año para modificar estos datos terminó el {{ fechaLimite(e.edicion_egreso_hasta) }}. Si hay un error, pide el cambio a la Secretaría.</p>
+        <div class="row row--2">
+          <div class="field">
+            <label>Especialidad</label>
+            <input type="text" [value]="e.especialidad?.nombre ?? '—'" disabled />
+          </div>
+          <div class="field">
+            <label>Años de ingreso y egreso</label>
+            <input type="text" [value]="(e.anio_ingreso ?? '—') + ' / ' + (e.anio_egreso ?? '—')" disabled />
+          </div>
+        </div>
+      }
     </section>
 
     <section class="card">

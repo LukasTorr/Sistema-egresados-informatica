@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { CargoFuncionario, RolCuenta, RolFuncionario } from '@prisma/client';
 import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CrearFuncionarioDto } from './dto/crear-funcionario.dto';
@@ -23,14 +24,20 @@ export class UsuariosService {
     const existe = await this.prisma.cuenta.findUnique({ where: { correo: dto.correo } });
     if (existe) throw new ConflictException('Ya existe una cuenta con ese correo');
 
-    const { correo, contrasena, rol, ...datosFuncionario } = dto;
+    const { correo, contrasena, ...datosFuncionario } = dto;
+    const esJefatura = dto.cargo === CargoFuncionario.JEFE_CARRERA;
     return this.prisma.cuenta.create({
       data: {
         correo,
-        rol,
+        rol: esJefatura ? RolCuenta.ADMINISTRADOR : RolCuenta.FUNCIONARIO,
         contrasena_hash: await AuthService.hashContrasena(contrasena),
         debe_cambiar_contrasena: true,
-        funcionario: { create: datosFuncionario },
+        funcionario: {
+          create: {
+            ...datosFuncionario,
+            rol_funcionario: esJefatura ? RolFuncionario.ADMINISTRADOR : RolFuncionario.GESTOR,
+          },
+        },
       },
       select: SELECT_CUENTA,
     });

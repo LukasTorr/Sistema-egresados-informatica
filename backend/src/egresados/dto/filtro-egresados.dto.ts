@@ -22,6 +22,18 @@ export class FiltroEgresadosDto extends PaginacionDto {
   @IsInt()
   anio_egreso?: number;
 
+  @ApiPropertyOptional({ description: 'Año de egreso desde (inclusive)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  anio_egreso_desde?: number;
+
+  @ApiPropertyOptional({ description: 'Año de egreso hasta (inclusive)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  anio_egreso_hasta?: number;
+
   @ApiPropertyOptional({ enum: EstadoLaboral, description: 'Según la situación laboral actual' })
   @IsOptional()
   @IsEnum(EstadoLaboral)

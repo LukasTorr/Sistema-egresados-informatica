@@ -12,6 +12,7 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { API_URL, mensajeError } from '../../../core/api';
+import { CatalogosService } from '../../../core/services/catalogos.service';
 import {
   formatearRut,
   rutValidator,
@@ -44,11 +45,6 @@ const ESTADOS: Record<Situacion, string> = {
   estudiando: 'ESTUDIANDO',
   otro: 'OTRO',
 };
-
-interface Especialidad {
-  id_especialidad: number;
-  nombre: string;
-}
 
 const ANIO_ACTUAL = new Date().getFullYear();
 
@@ -94,7 +90,7 @@ export class RegistrarEgresadoComponent {
     (_, i) => ANIO_ACTUAL - i,
   );
 
-  readonly especialidades = signal<Especialidad[]>([]);
+  readonly especialidades = inject(CatalogosService).especialidades;
   readonly errorServidor = signal<string | null>(null);
 
   readonly situaciones: { valor: Situacion; etiqueta: string }[] = [
@@ -132,12 +128,7 @@ export class RegistrarEgresadoComponent {
     cargo: [''],
   });
 
-  constructor() {
-    this.http.get<Especialidad[]>(`${API_URL}/especialidades`).subscribe({
-      next: (lista) => this.especialidades.set(lista),
-    });
-  }
-
+  
   private readonly valores = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
   });

@@ -1,0 +1,97 @@
+<header class="head">
+  <h1 class="head__title">Carga masiva de egresados</h1>
+  <p class="head__subtitle">Registra muchos egresados a la vez desde un archivo CSV (por ejemplo, el listado de Registraduría)</p>
+</header>
+
+@if (error()) {
+  <div class="alert alert--error" role="alert">{{ error() }}</div>
+}
+
+<section class="card">
+  <h2 class="card__title">Flujo de la carga</h2>
+  <ol class="pasos">
+    <li class="paso" [class.paso--hecho]="plantillaDescargada()">
+      <strong>Descargar plantilla</strong>
+      CSV con las columnas en el orden correcto.
+    </li>
+    <li class="paso" [class.paso--hecho]="!!archivo()">
+      <strong>Completar y seleccionar</strong>
+      Una fila por egresado. RUT, nombres, apellido paterno y estado laboral son obligatorios.
+    </li>
+    <li class="paso" [class.paso--hecho]="resultado()?.simulacion">
+      <strong>Validar</strong>
+      Revisa los errores por fila sin guardar nada.
+    </li>
+    <li class="paso" [class.paso--hecho]="resultado() && !resultado()!.simulacion">
+      <strong>Cargar</strong>
+      Se guardan las filas válidas; las con error se informan para corregirlas.
+    </li>
+  </ol>
+
+  <div class="acciones acciones--inicio">
+    <button type="button" class="btn btn--outline" (click)="descargarPlantilla()">Descargar plantilla CSV</button>
+  </div>
+</section>
+
+<section class="card">
+  <h2 class="card__title">Archivo</h2>
+  <div class="field">
+    <label for="archivo">Archivo CSV (máx. 5 MB, separado por ";" o ",")</label>
+    <input id="archivo" type="file" accept=".csv,text/csv" (change)="elegirArchivo($event)" />
+  </div>
+  <div class="acciones">
+    <button type="button" class="btn btn--outline" [disabled]="!archivo() || procesando()" (click)="procesar(true)">
+      {{ procesando() === 'validar' ? 'Validando…' : 'Validar sin guardar' }}
+    </button>
+    <button type="button" class="btn btn--primary" [disabled]="!archivo() || procesando()" (click)="procesar(false)">
+      {{ procesando() === 'cargar' ? 'Cargando…' : 'Cargar egresados' }}
+    </button>
+  </div>
+</section>
+
+@if (resultado(); as r) {
+  <section class="card">
+    <h2 class="card__title">{{ r.simulacion ? 'Resultado de la validación' : 'Resultado de la carga' }}</h2>
+    <div class="metricas">
+      <div class="metrica">
+        <p class="metrica__label">Filas en el archivo</p>
+        <p class="metrica__valor">{{ r.total_filas }}</p>
+      </div>
+      <div class="metrica">
+        <p class="metrica__label">{{ r.simulacion ? 'Filas válidas' : 'Egresados guardados' }}</p>
+        <p class="metrica__valor">{{ r.insertados }}</p>
+      </div>
+      <div class="metrica">
+        <p class="metrica__label">Filas con errores</p>
+        <p class="metrica__valor">{{ r.con_errores }}</p>
+      </div>
+    </div>
+
+    @if (r.simulacion && r.insertados > 0) {
+      <p class="texto-suave">Nada se guardó todavía. Si el resultado está bien, presiona «Cargar egresados».</p>
+    }
+
+    @if (r.errores.length) {
+      <div class="tabla-wrap">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th>Fila</th>
+              <th>RUT</th>
+              <th>Errores</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (e of r.errores; track e.fila) {
+              <tr>
+                <td>{{ e.fila }}</td>
+                <td>{{ e.rut ?? '—' }}</td>
+                <td>{{ e.errores.join('. ') }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+}

@@ -1,0 +1,263 @@
+import { HttpClient } from '@angular/common/http';
+import { Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { forkJoin, of } from 'rxjs';
+
+import { API_URL, mensajeError } from '../../../core/api';
+import { EncuestaResumen, etiquetaTipo, fechaHora } from '../actividades/actividades.model';
+
+interface FilaAsistencia {
+  id_asistencia: number;
+  asistio: boolean;
+  egresado: { rut: string; nombres: string; apellido_paterno: string; apellido_materno: string | null; anio_egreso: number | null };
+}
+
+interface DetalleActividad {
+  id_actividad: number;
+  nombre: string;
+  objetivo: string;
+  descripcion: string | null;
+  tipo: string;
+  lugar: string | null;
+  fecha_inicio: string;
+  fecha_termino: string | null;
+  cupo: number | null;
+  asistencias: FilaAsistencia[];
+  encuestas: EncuestaResumen[];
+  informe_cierre: {
+    objetivo: string;
+    flujo: string;
+    resultados: string | null;
+    observaciones: string | null;
+    fecha_actualizacion: string;
+    archivos: { id_archivo: number; tipo: 'INFORME' | 'EVIDENCIA'; nombre_original: string; descripcion: string | null }[];
+  } | null;
+}
+
+interface ResultadoEncuesta {
+  id_encuesta: number;
+  titulo: string;
+  modalidad: 'PLATAFORMA' | 'FORMS';
+  url_forms: string | null;
+  total_respuestas: number;
+  preguntas: {
+    orden: number;
+    enunciado: string;
+    tipo: string;
+    conteo?: { opcion: string; cantidad: number }[];
+    promedio?: number;
+    textos?: string[];
+  }[];
+}
+
+/**
+ * HU-10: informe de cierre consolidado. Junta automáticamente los datos de la actividad,
+ * la asistencia y los resultados de sus encuestas; se imprime o se guarda como PDF.
+ */
+@Component({
+  selector: 'app-informe-consolidado',
+  standalone: true,
+  imports: [RouterLink],
+  template: `
+    <div class="no-imprimir barra-acciones">
+      <p class="volver"><a routerLink="..">← Volver a la actividad</a></p>
+      <button type="button" class="btn btn--primary" (click)="imprimir()" [disabled]="!a()">
+        Imprimir / guardar PDF
+      </button>
+    </div>
+
+    @if (error()) {
+      <div class="alert alert--error" role="alert">{{ error() }}</div>
+    }
+
+    @if (a(); as a) {
+      <article class="card informe">
+        <header class="informe__cabecera">
+          <p class="informe__institucion">
+            Universidad de Tarapacá · Departamento de Ingeniería en Computación e Informática
+          </p>
+          <h1 class="head__title">Informe de cierre: {{ a.nombre }}</h1>
+          <p class="texto-suave">Generado el {{ generado }}</p>
+        </header>
+
+        <section>
+          <h2 class="card__title">1. Datos de la actividad</h2>
+          <table class="tabla tabla--datos">
+            <tbody>
+              <tr><th>Tipo</th><td>{{ etiquetaTipo(a.tipo) }}</td></tr>
+              <tr><th>Inicio</th><td>{{ fechaHora(a.fecha_inicio) }}</td></tr>
+              <tr><th>Término</th><td>{{ fechaHora(a.fecha_termino) }}</td></tr>
+              <tr><th>Lugar</th><td>{{ a.lugar ?? '—' }}</td></tr>
+              <tr><th>Cupo</th><td>{{ a.cupo ?? 'Sin límite' }}</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <h2 class="card__title">2. Objetivo</h2>
+          <p class="texto">{{ a.informe_cierre?.objetivo ?? a.objetivo }}</p>
+          @if (a.descripcion) { <p class="texto-suave">{{ a.descripcion }}</p> }
+        </section>
+
+        <section>
+          <h2 class="card__title">3. Flujo de la actividad</h2>
+          @if (a.informe_cierre) {
+            <p class="texto texto--pre">{{ a.informe_cierre.flujo }}</p>
+          } @else {
+            <p class="texto-suave">Pendiente: complétalo en el formulario «Informe de cierre» de la actividad.</p>
+          }
+        </section>
+
+        <section>
+          <h2 class="card__title">4. Asistencia</h2>
+          <div class="metricas">
+            <div class="metrica"><p class="metrica__label">Inscritos</p><p class="metrica__valor">{{ inscritos() }}</p></div>
+            <div class="metrica"><p class="metrica__label">Asistieron</p><p class="metrica__valor">{{ asistentes().length }}</p></div>
+            <div class="metrica"><p class="metrica__label">% de asistencia</p><p class="metrica__valor">{{ porcentaje() }}%</p></div>
+          </div>
+          <table class="tabla">
+            <thead><tr><th>#</th><th>RUT</th><th>Nombre</th><th>Egreso</th></tr></thead>
+            <tbody>
+              @for (r of asistentes(); track r.id_asistencia; let i = $index) {
+                <tr>
+                  <td>{{ i + 1 }}</td>
+                  <td>{{ r.egresado.rut }}</td>
+                  <td>{{ nombre(r) }}</td>
+                  <td>{{ r.egresado.anio_egreso ?? '—' }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="4" class="tabla__vacia">No hay asistentes registrados.</td></tr>
+              }
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <h2 class="card__title">5. Resultados de encuestas</h2>
+          @for (r of resultados(); track r.id_encuesta) {
+            <div class="encuesta">
+              <h3 class="encuesta__titulo">{{ r.titulo }}</h3>
+              @if (r.modalidad === 'FORMS') {
+                <p class="texto-suave">Encuesta en Google Forms: los resultados están en el formulario ({{ r.url_forms }}).</p>
+              } @else {
+                <p class="texto-suave">
+                  {{ r.total_respuestas }} respuesta(s)
+                  @if (asistentes().length) { · {{ tasaRespuesta(r) }}% de los asistentes }
+                </p>
+                @for (p of r.preguntas; track p.orden) {
+                  <div class="pregunta">
+                    <p class="pregunta__enunciado">{{ p.orden }}. {{ p.enunciado }}</p>
+                    @if (p.textos) {
+                      <ul class="pregunta__textos">
+                        @for (t of p.textos; track $index) { <li>{{ t }}</li> } @empty { <li>Sin respuestas.</li> }
+                      </ul>
+                    } @else {
+                      <p class="texto">
+                        @for (c of p.conteo; track c.opcion) {
+                          {{ c.opcion }}: <strong>{{ c.cantidad }}</strong>{{ $last ? '' : ' · ' }}
+                        }
+                        @if (p.promedio !== undefined) { · Promedio <strong>{{ p.promedio }}</strong> }
+                      </p>
+                    }
+                  </div>
+                }
+              }
+            </div>
+          } @empty {
+            <p class="texto-suave">La actividad no tiene encuestas asociadas.</p>
+          }
+        </section>
+
+        <section>
+          <h2 class="card__title">6. Resultados y observaciones</h2>
+          <p class="texto texto--pre"><strong>Resultados:</strong> {{ a.informe_cierre?.resultados || '—' }}</p>
+          <p class="texto texto--pre"><strong>Observaciones:</strong> {{ a.informe_cierre?.observaciones || '—' }}</p>
+        </section>
+
+        @if (a.informe_cierre?.archivos?.length) {
+          <section>
+            <h2 class="card__title">7. Anexos</h2>
+            <ul class="lista-simple">
+              @for (f of a.informe_cierre!.archivos; track f.id_archivo) {
+                <li>{{ f.tipo === 'INFORME' ? 'Informe' : 'Evidencia' }}: {{ f.nombre_original }}@if (f.descripcion) { ({{ f.descripcion }}) }</li>
+              }
+            </ul>
+          </section>
+        }
+      </article>
+    } @else if (!error()) {
+      <p>Generando informe…</p>
+    }
+  `,
+  styles: [
+    `
+      .barra-acciones { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+      .informe section { margin-top: 22px; }
+      .informe section > .card__title { margin-bottom: 10px; }
+      .encuesta__titulo { margin-top: 8px !important; }
+      .informe__cabecera { border-bottom: 2px solid var(--p-border); padding-bottom: 12px; }
+      .informe__institucion { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--p-muted); margin-bottom: 6px; }
+      .tabla--datos th { width: 140px; text-align: left; }
+      .texto--pre { white-space: pre-line; }
+      .encuesta { margin-bottom: 16px; }
+      .encuesta__titulo { font-size: 0.95rem; font-weight: 700; margin: 0 0 4px; color: var(--p-ink); }
+      .pregunta { margin: 8px 0 0 8px; }
+      .pregunta__enunciado { font-weight: 600; color: var(--p-ink); margin: 0 0 2px; }
+      .pregunta__textos { margin: 4px 0 0; padding-left: 20px; font-size: 0.86rem; }
+      @media print {
+        .informe { border: none; padding: 0; }
+        .metrica { border: 1px solid #ccc; }
+        section { break-inside: avoid-page; }
+      }
+    `,
+  ],
+  styleUrls: ['../../secretaria/registrar/registrar-egresado.component.css', '../gestion.css'],
+})
+export class InformeConsolidadoComponent {
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+
+  readonly etiquetaTipo = etiquetaTipo;
+  readonly fechaHora = fechaHora;
+  readonly generado = new Date().toLocaleString('es-CL', { dateStyle: 'long', timeStyle: 'short' });
+
+  readonly a = signal<DetalleActividad | null>(null);
+  readonly resultados = signal<ResultadoEncuesta[]>([]);
+  readonly error = signal<string | null>(null);
+
+  readonly asistentes = computed(() => this.a()?.asistencias.filter((r) => r.asistio) ?? []);
+  readonly inscritos = computed(() => this.a()?.asistencias.length ?? 0);
+  readonly porcentaje = computed(() =>
+    this.inscritos() ? Math.round((this.asistentes().length / this.inscritos()) * 100) : 0,
+  );
+
+  constructor() {
+    const id = Number(this.route.snapshot.paramMap.get('id'));
+    this.http.get<DetalleActividad>(`${API_URL}/actividades/${id}`).subscribe({
+      next: (a) => {
+        this.a.set(a);
+        const pedidos = a.encuestas.map((e) =>
+          this.http.get<ResultadoEncuesta>(`${API_URL}/encuestas/${e.id_encuesta}/resultados`),
+        );
+        (pedidos.length ? forkJoin(pedidos) : of([])).subscribe({
+          next: (r) => this.resultados.set(r),
+          error: (err) => this.error.set(mensajeError(err, 'No fue posible cargar los resultados de las encuestas.')),
+        });
+      },
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible generar el informe.')),
+    });
+  }
+
+  nombre(r: FilaAsistencia): string {
+    const e = r.egresado;
+    return [e.nombres, e.apellido_paterno, e.apellido_materno].filter(Boolean).join(' ');
+  }
+
+  tasaRespuesta(r: ResultadoEncuesta): number {
+    return Math.round((r.total_respuestas / this.asistentes().length) * 100);
+  }
+
+  imprimir(): void {
+    window.print();
+  }
+}

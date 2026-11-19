@@ -17,7 +17,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { RolCuenta } from '@prisma/client';
-import { Roles } from '../common/decorators/roles.decorator';
+import { Roles, SoloPersonal } from '../common/decorators/roles.decorator';
 import { UsuarioActual, UsuarioToken } from '../common/decorators/usuario-actual.decorator';
 import { ActualizarEgresadoDto, ActualizarMiPerfilDto } from './dto/actualizar-egresado.dto';
 import {
@@ -33,8 +33,6 @@ import {
   SituacionLaboralDto,
 } from './dto/situacion-laboral.dto';
 import { EgresadosService } from './egresados.service';
-
-const GESTION = [RolCuenta.ADMINISTRADOR, RolCuenta.FUNCIONARIO];
 
 @ApiBearerAuth()
 @Controller('egresados')
@@ -55,17 +53,19 @@ export class EgresadosController {
   @Roles(RolCuenta.EGRESADO)
   @ApiTags('HU-02 · Consultar y actualizar egresados')
   @ApiOperation({
-    summary: 'El egresado actualiza su ciudad o apellido materno',
+    summary: 'El egresado actualiza su ciudad, apellido materno y, durante el primer año, sus datos de egreso',
     description:
+      'Especialidad, año de ingreso y año de egreso solo se pueden cambiar durante 1 año desde el registro ' +
+      '(ver puede_editar_egreso y edicion_egreso_hasta en GET /egresados/me); después responde 403. ' +
       'Para correos, teléfonos y situación laboral usa los endpoints /egresados/{id}/... con tu propio id.',
   })
   actualizarMiPerfil(@UsuarioActual() usuario: UsuarioToken, @Body() dto: ActualizarMiPerfilDto) {
-    return this.egresadosService.actualizar(this.egresadosService.idPropio(usuario), dto, usuario);
+    return this.egresadosService.actualizarMiPerfil(usuario, dto);
   }
 
   // HU-01
   @Post()
-  @Roles(...GESTION)
+  @SoloPersonal()
   @ApiTags('HU-01 · Registrar egresado')
   @ApiOperation({
     summary: 'Registrar egresado con datos personales, de contacto y situación laboral',
@@ -80,11 +80,21 @@ export class EgresadosController {
 
   // HU-02
   @Get()
-  @Roles(...GESTION)
+  @SoloPersonal()
   @ApiTags('HU-02 · Consultar y actualizar egresados')
   @ApiOperation({ summary: 'Listar y buscar egresados (paginado)' })
   listar(@Query() filtro: FiltroEgresadosDto) {
     return this.egresadosService.listar(filtro);
+  }
+
+  @Get('metricas')
+  @SoloPersonal()
+  @ApiOperation({
+    summary: 'Métricas generales del directorio para el panel de Jefatura',
+    description: 'Totales de egresados, perfiles completos, empleabilidad, participación en actividades y encuestas.',
+  })
+  metricas() {
+    return this.egresadosService.metricas();
   }
 
   @Get(':id')
@@ -96,7 +106,7 @@ export class EgresadosController {
   }
 
   @Patch(':id')
-  @Roles(...GESTION)
+  @SoloPersonal()
   @ApiTags('HU-02 · Consultar y actualizar egresados')
   @ApiOperation({
     summary: 'Modificar datos personales de un egresado',
@@ -112,7 +122,7 @@ export class EgresadosController {
   }
 
   @Get(':id/historial')
-  @Roles(...GESTION)
+  @SoloPersonal()
   @ApiTags('HU-02 · Consultar y actualizar egresados')
   @ApiOperation({ summary: 'Historial de cambios del perfil (quién cambió qué y cuándo)' })
   historial(@Param('id', ParseIntPipe) id: number) {

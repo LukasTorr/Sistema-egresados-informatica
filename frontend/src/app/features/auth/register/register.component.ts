@@ -5,18 +5,11 @@ import { Router, RouterLink } from '@angular/router';
 
 import { mensajeError } from '../../../core/api';
 import { AuthService } from '../../../core/services/auth.service';
+import { clavesCoinciden } from '../../../core/validators/claves.validator';
 import {
   rutValidator,
   formatearRut,
 } from '../../../core/validators/rut.validator';
-
-function clavesCoincidenValidator(group: any) {
-  const clave = group.get('clave')?.value;
-  const confirmacion = group.get('claveConfirmacion')?.value;
-  return clave && confirmacion && clave !== confirmacion
-    ? { clavesNoCoinciden: true }
-    : null;
-}
 
 @Component({
   selector: 'app-register',
@@ -36,11 +29,11 @@ export class RegisterComponent {
   readonly form = this.fb.group(
     {
       rut: ['', [Validators.required, rutValidator()]],
-      correo: ['', [Validators.required, Validators.email]],
+      correo: ['', [Validators.email]],
       clave: ['', [Validators.required, Validators.minLength(8)]],
       claveConfirmacion: ['', Validators.required],
     },
-    { validators: clavesCoincidenValidator },
+    { validators: clavesCoinciden('clave', 'claveConfirmacion', 'clavesNoCoinciden') },
   );
 
   onRutInput(event: Event): void {
@@ -67,7 +60,7 @@ export class RegisterComponent {
     const datos = this.form.getRawValue();
 
     this.auth
-      .activarCuenta({ rut: datos.rut!, correo: datos.correo!, clave: datos.clave! })
+      .activarCuenta({ rut: datos.rut!, correo: datos.correo || undefined, clave: datos.clave! })
       .subscribe({
         next: (usuario) => {
           this.enviando.set(false);

@@ -27,7 +27,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Iniciar sesión',
     description:
-      'Valida correo y contraseña y devuelve un token JWT con el rol del usuario ' +
+      'Valida correo (o RUT, para egresados) y contraseña y devuelve un token JWT con el rol del usuario ' +
       '(ADMINISTRADOR, FUNCIONARIO o EGRESADO). Las credenciales incorrectas responden 401.',
   })
   @ApiOkResponse({ type: LoginRespuestaDto })
@@ -42,10 +42,10 @@ export class AuthController {
   @ApiOperation({
     summary: 'Activar la cuenta de un egresado ya registrado',
     description:
-      'El egresado ingresa su RUT, uno de sus correos registrados y una contraseña. Solo funciona si la ' +
-      'Secretaría ya lo registró con ese RUT y correo y todavía no tiene cuenta.',
+      'El egresado ingresa su RUT y una contraseña (y opcionalmente el correo que quiere usar). Solo funciona si la ' +
+      'Secretaría ya lo registró con ese RUT y todavía no tiene cuenta.',
   })
-  @ApiBadRequestResponse({ description: 'El RUT y el correo no coinciden con ningún egresado registrado' })
+  @ApiBadRequestResponse({ description: 'El RUT no corresponde a ningún egresado registrado' })
   @ApiConflictResponse({ description: 'El egresado ya tiene cuenta o el correo ya está en uso' })
   activarCuenta(@Body() dto: ActivarCuentaDto) {
     return this.authService.activarCuenta(dto);

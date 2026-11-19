@@ -88,3 +88,22 @@ a {
   --p-ok-bg: #173527;
   --p-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.7);
 }
+
+/* Impresión (informe consolidado de cierre, HU-10): solo se imprime el contenido. */
+@media print {
+  .sidebar,
+  .topbar,
+  .no-imprimir {
+    display: none !important;
+  }
+  body,
+  .shell,
+  .shell__main,
+  .content {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+}

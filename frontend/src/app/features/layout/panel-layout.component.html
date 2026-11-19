@@ -42,7 +42,13 @@
       <p class="topbar__crumb">{{ config().titulo }} / {{ seccionActual() }}</p>
       <div class="topbar__spacer"></div>
       @if (config().admin) {
-        <input class="topbar__search" type="search" placeholder="Buscar egresado, RUT o actividad…" />
+        <input
+          class="topbar__search"
+          type="search"
+          placeholder="Buscar egresado por nombre o RUT…"
+          (keydown.enter)="buscarEgresado(busqueda)"
+          #busqueda
+        />
       }
 
       <button

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RolCuenta } from '@prisma/client';
-import { Roles } from '../common/decorators/roles.decorator';
+import { Roles, SoloPersonal } from '../common/decorators/roles.decorator';
 import { UsuarioActual, UsuarioToken } from '../common/decorators/usuario-actual.decorator';
 import { PaginacionDto } from '../common/utils/paginacion.dto';
 import { ComunicacionesService } from './comunicaciones.service';
@@ -14,7 +14,7 @@ export class ComunicacionesController {
   constructor(private readonly comunicacionesService: ComunicacionesService) {}
 
   @Post()
-  @Roles(RolCuenta.ADMINISTRADOR, RolCuenta.FUNCIONARIO)
+  @SoloPersonal()
   @ApiOperation({
     summary: 'Publicar una comunicación del departamento',
     description:
@@ -26,10 +26,17 @@ export class ComunicacionesController {
   }
 
   @Get()
-  @Roles(RolCuenta.ADMINISTRADOR, RolCuenta.FUNCIONARIO)
+  @SoloPersonal()
   @ApiOperation({ summary: 'Registro de todas las comunicaciones publicadas' })
   listar(@Query() paginacion: PaginacionDto) {
     return this.comunicacionesService.listar(paginacion);
+  }
+
+  @Get('canales')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Indica si el envío por correo está configurado en el servidor' })
+  canales() {
+    return { correo_habilitado: this.comunicacionesService.correoHabilitado };
   }
 
   @Get('mis-comunicaciones')

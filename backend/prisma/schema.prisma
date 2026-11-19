@@ -82,6 +82,32 @@ enum CanalComunicacion {
   PORTAL_Y_CORREO
 }
 
+enum TipoActividad {
+  ENCUENTRO_EGRESADOS
+  CHARLA
+  TALLER
+  SEMINARIO
+  FERIA_LABORAL
+  OTRO
+}
+
+enum TipoArchivoInforme {
+  INFORME
+  EVIDENCIA
+}
+
+enum ModalidadEncuesta {
+  PLATAFORMA
+  FORMS
+}
+
+enum TipoPregunta {
+  TEXTO
+  SI_NO
+  ESCALA
+  OPCION_MULTIPLE
+}
+
 model cuenta {
   id_cuenta               Int       @id @default(autoincrement())
   correo                  String    @unique @db.VarChar(150)
@@ -97,6 +123,10 @@ model cuenta {
   egresado          egresado?
   movimientos_autor movimiento_perfil[]
   comunicaciones    comunicacion[]
+  actividades       actividad[]
+  informes_cierre   informe_cierre[]
+  encuestas         encuesta[]
+  ofertas           oferta_laboral[]
 
   @@map("cuenta")
 }
@@ -142,12 +172,14 @@ model egresado {
   fecha_creacion      DateTime     @default(now())
   fecha_actualizacion DateTime     @updatedAt
 
-  cuenta       cuenta?             @relation(fields: [id_cuenta], references: [id_cuenta])
-  especialidad especialidad?       @relation(fields: [id_especialidad], references: [id_especialidad])
+  cuenta       cuenta?              @relation(fields: [id_cuenta], references: [id_cuenta])
+  especialidad especialidad?        @relation(fields: [id_especialidad], references: [id_especialidad])
   correos      egresado_correo[]
   telefonos    egresado_telefono[]
   situaciones  situacion_laboral[]
   movimientos  movimiento_perfil[]
+  asistencias  asistencia[]
+  respuestas   respuesta_encuesta[]
 
   @@index([apellido_paterno])
   @@index([anio_egreso])
@@ -212,21 +244,28 @@ model movimiento_perfil {
   @@map("movimiento_perfil")
 }
 
+// HU-05 / HU-06: oportunidades de práctica y trabajo publicadas por el personal.
 model oferta_laboral {
   id_oferta         Int          @id @default(autoincrement())
-  id_funcionario    Int
+  id_funcionario    Int?
+  id_cuenta_autor   Int?
   titulo            String       @db.VarChar(150)
   empresa           String       @db.VarChar(150)
+  descripcion       String?      @db.Text
   requisitos        String?      @db.Text
+  ubicacion         String?      @db.VarChar(150)
   tipo              TipoOferta
   origen            OrigenOferta
   url_postulacion   String?      @db.VarChar(255)
   correo_contacto   String?      @db.VarChar(150)
+  activa            Boolean      @default(true)
   fecha_publicacion DateTime     @default(now())
   fecha_cierre      DateTime?    @db.Date
 
-  funcionario funcionario @relation(fields: [id_funcionario], references: [id_funcionario])
+  funcionario funcionario? @relation(fields: [id_funcionario], references: [id_funcionario])
+  autor       cuenta?      @relation(fields: [id_cuenta_autor], references: [id_cuenta])
 
+  @@index([fecha_publicacion])
   @@map("oferta_laboral")
 }
 
@@ -238,8 +277,12 @@ model comunicacion {
   contenido           String            @db.Text
   canal               CanalComunicacion @default(PORTAL)
   id_especialidad     Int?
-  anio_egreso         Int?
+  // Rango de años de egreso de los destinatarios (null = sin límite por ese lado).
+  anio_egreso_desde   Int?
+  anio_egreso_hasta   Int?
   total_destinatarios Int               @default(0)
+  // Correos enviados con éxito cuando el canal incluye CORREO.
+  correos_enviados    Int               @default(0)
   fecha_publicacion   DateTime          @default(now())
 
   funcionario  funcionario?  @relation(fields: [id_funcionario], references: [id_funcionario])
@@ -248,4 +291,155 @@ model comunicacion {
 
   @@index([fecha_publicacion])
   @@map("comunicacion")
+}
+
+// ---------------------------------------------------------------------
+//  ACTIVIDADES, ASISTENCIA E INFORME DE CIERRE
+// ---------------------------------------------------------------------
+
+model actividad {
+  id_actividad    Int           @id @default(autoincrement())
+  id_cuenta_autor Int
+  nombre          String        @db.VarChar(150)
+  objetivo        String        @db.Text
+  descripcion     String?       @db.Text
+  tipo            TipoActividad
+  lugar           String?       @db.VarChar(150)
+  fecha_inicio    DateTime
+  fecha_termino   DateTime?
+  // Máximo de inscritos (null = sin límite).
+  cupo            Int?
+  // Código que el egresado ingresa durante la actividad para registrar su asistencia solo.
+  codigo_asistencia String?     @unique @db.VarChar(8)
+  fecha_creacion  DateTime      @default(now())
+
+  autor          cuenta          @relation(fields: [id_cuenta_autor], references: [id_cuenta])
+  asistencias    asistencia[]
+  informe_cierre informe_cierre?
+  encuestas      encuesta[]
+
+  @@index([fecha_inicio])
+  @@map("actividad")
+}
+
+// Egresados inscritos en una actividad y si asistieron.
+model asistencia {
+  id_asistencia  Int      @id @default(autoincrement())
+  id_actividad   Int
+  id_egresado    Int
+  asistio        Boolean  @default(false)
+  fecha_registro DateTime @default(now())
+
+  actividad actividad @relation(fields: [id_actividad], references: [id_actividad], onDelete: Cascade)
+  egresado  egresado  @relation(fields: [id_egresado], references: [id_egresado], onDelete: Cascade)
+
+  @@unique([id_actividad, id_egresado])
+  @@map("asistencia")
+}
+
+model informe_cierre {
+  id_informe            Int      @id @default(autoincrement())
+  id_actividad          Int      @unique
+  id_cuenta_autor       Int
+  objetivo              String   @db.Text
+  // Cómo se desarrolló la actividad (etapas, programa, dinámica).
+  flujo                 String   @db.Text
+  resultados            String?  @db.Text
+  observaciones         String?  @db.Text
+  total_inscritos       Int      @default(0)
+  total_asistentes      Int      @default(0)
+  porcentaje_asistencia Decimal  @default(0) @db.Decimal(5, 2)
+  fecha_generacion      DateTime @default(now())
+  fecha_actualizacion   DateTime @updatedAt
+
+  actividad actividad         @relation(fields: [id_actividad], references: [id_actividad], onDelete: Cascade)
+  autor     cuenta            @relation(fields: [id_cuenta_autor], references: [id_cuenta])
+  archivos  archivo_informe[]
+
+  @@map("informe_cierre")
+}
+
+// PDF del informe y evidencias (PDF o imágenes) guardados en la carpeta uploads/.
+model archivo_informe {
+  id_archivo      Int                @id @default(autoincrement())
+  id_informe      Int
+  tipo            TipoArchivoInforme
+  nombre_original String             @db.VarChar(255)
+  nombre_guardado String             @unique @db.VarChar(255)
+  mime            String             @db.VarChar(100)
+  tamano          Int
+  descripcion     String?            @db.VarChar(255)
+  fecha_subida    DateTime           @default(now())
+
+  informe informe_cierre @relation(fields: [id_informe], references: [id_informe], onDelete: Cascade)
+
+  @@map("archivo_informe")
+}
+
+// ---------------------------------------------------------------------
+//  ENCUESTAS (en la plataforma o con enlace a Google Forms)
+// ---------------------------------------------------------------------
+
+model encuesta {
+  id_encuesta     Int               @id @default(autoincrement())
+  id_actividad    Int?
+  id_cuenta_autor Int
+  titulo          String            @db.VarChar(150)
+  descripcion     String?           @db.Text
+  modalidad       ModalidadEncuesta
+  url_forms       String?           @db.VarChar(500)
+  fecha_cierre    DateTime?
+  activa          Boolean           @default(true)
+  fecha_creacion  DateTime          @default(now())
+
+  actividad  actividad?           @relation(fields: [id_actividad], references: [id_actividad], onDelete: SetNull)
+  autor      cuenta               @relation(fields: [id_cuenta_autor], references: [id_cuenta])
+  preguntas  pregunta[]
+  respuestas respuesta_encuesta[]
+
+  @@map("encuesta")
+}
+
+model pregunta {
+  id_pregunta Int          @id @default(autoincrement())
+  id_encuesta Int
+  orden       Int
+  enunciado   String       @db.VarChar(500)
+  tipo        TipoPregunta
+  // Solo para OPCION_MULTIPLE: lista de opciones.
+  opciones    Json?
+  obligatoria Boolean      @default(true)
+
+  encuesta   encuesta             @relation(fields: [id_encuesta], references: [id_encuesta], onDelete: Cascade)
+  respuestas respuesta_pregunta[]
+
+  @@map("pregunta")
+}
+
+// Una respuesta por egresado y encuesta.
+model respuesta_encuesta {
+  id_respuesta Int      @id @default(autoincrement())
+  id_encuesta  Int
+  id_egresado  Int
+  fecha        DateTime @default(now())
+
+  encuesta encuesta             @relation(fields: [id_encuesta], references: [id_encuesta], onDelete: Cascade)
+  egresado egresado             @relation(fields: [id_egresado], references: [id_egresado], onDelete: Cascade)
+  detalle  respuesta_pregunta[]
+
+  @@unique([id_encuesta, id_egresado])
+  @@map("respuesta_encuesta")
+}
+
+model respuesta_pregunta {
+  id_respuesta_pregunta Int    @id @default(autoincrement())
+  id_respuesta          Int
+  id_pregunta           Int
+  valor                 String @db.Text
+
+  respuesta respuesta_encuesta @relation(fields: [id_respuesta], references: [id_respuesta], onDelete: Cascade)
+  pregunta  pregunta           @relation(fields: [id_pregunta], references: [id_pregunta], onDelete: Cascade)
+
+  @@unique([id_respuesta, id_pregunta])
+  @@map("respuesta_pregunta")
 }

@@ -59,7 +59,7 @@ export class AuthService {
 
   readonly esAdmin = computed(() => {
     const rol = this.usuarioActual()?.rol;
-    return rol === 'administrador' || rol === 'secretaria' || rol === 'jefe_carrera';
+    return rol === 'secretaria' || rol === 'jefe_carrera';
   });
 
   constructor() {
@@ -84,10 +84,9 @@ export class AuthService {
 
   rutaInicio(rol: RolUsuario): string {
     switch (rol) {
-      case 'administrador':
-        return '/admin';
       case 'secretaria':
         return '/secretaria';
+      case 'administrador':
       case 'jefe_carrera':
         return '/jefatura';
       default:
@@ -96,13 +95,13 @@ export class AuthService {
   }
 
   login(credenciales: CredencialesLogin): Observable<UsuarioAutenticado> {
-    if (!credenciales.correo || !credenciales.clave) {
-      return throwError(() => new Error('Correo y contraseña son obligatorios.'));
+    if (!credenciales.usuario?.trim() || !credenciales.clave) {
+      return throwError(() => new Error('Ingresa tu correo o RUT y tu contraseña.'));
     }
 
     return this.http
       .post<RespuestaLogin>(`${API_URL}/auth/login`, {
-        correo: credenciales.correo.trim(),
+        usuario: credenciales.usuario.trim(),
         contrasena: credenciales.clave,
       })
       .pipe(
@@ -116,12 +115,12 @@ export class AuthService {
       );
   }
 
-  // Activa la cuenta de un egresado ya registrado por la Secretaría y luego inicia sesión con ella.
+  // Activa la cuenta de un egresado ya registrado (solo con su RUT) y luego inicia sesión con ella.
   activarCuenta(datos: ActivacionCuenta): Observable<UsuarioAutenticado> {
-    const correo = datos.correo.trim().toLowerCase();
+    const correo = datos.correo?.trim().toLowerCase() || undefined;
     return this.http
       .post(`${API_URL}/auth/activar-cuenta`, { rut: datos.rut, correo, contrasena: datos.clave })
-      .pipe(switchMap(() => this.login({ correo, clave: datos.clave })));
+      .pipe(switchMap(() => this.login({ usuario: datos.rut, clave: datos.clave })));
   }
 
   cambiarContrasena(actual: string, nueva: string): Observable<unknown> {
@@ -143,11 +142,10 @@ export class AuthService {
     const f = perfil.funcionario;
     const e = perfil.egresado;
 
+    // Los actores del personal son dos: Jefatura de Carrera (todos los permisos) y Secretaría.
     let rol: RolUsuario = 'egresado';
-    if (usuario.rol === 'ADMINISTRADOR') rol = 'administrador';
-    else if (usuario.rol === 'FUNCIONARIO') {
-      rol = f?.cargo === 'JEFE_CARRERA' ? 'jefe_carrera' : 'secretaria';
-    }
+    if (usuario.rol === 'ADMINISTRADOR' || f?.cargo === 'JEFE_CARRERA') rol = 'jefe_carrera';
+    else if (usuario.rol === 'FUNCIONARIO') rol = 'secretaria';
 
     return {
       id: String(usuario.id_cuenta),

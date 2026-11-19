@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -13,28 +13,28 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { IsRut, normalizarRut } from '../../common/validators/rut.validator';
+import { IsRut } from '../../common/validators/rut.validator';
 import { CorreoDto, TelefonoDto } from './contacto.dto';
 import { SituacionLaboralDto } from './situacion-laboral.dto';
+import { Recortar, RutNormalizado } from '../../common/transformadores';
 
-const recortar = ({ value }) => (typeof value === 'string' ? value.trim() : value);
 const ANIO_MAX = new Date().getFullYear() + 1;
 
 export class DatosPersonalesDto {
   @ApiProperty({ example: '12.345.678-5', description: 'Se guarda como 12345678-5' })
-  @Transform(({ value }) => (typeof value === 'string' ? normalizarRut(value) : value))
+  @RutNormalizado()
   @IsRut()
   rut: string;
 
   @ApiProperty({ example: 'Juan Andrés' })
-  @Transform(recortar)
+  @Recortar()
   @IsString()
   @IsNotEmpty({ message: 'nombres es obligatorio' })
   @MaxLength(100)
   nombres: string;
 
   @ApiProperty({ example: 'Pérez' })
-  @Transform(recortar)
+  @Recortar()
   @IsString()
   @IsNotEmpty({ message: 'apellido_paterno es obligatorio' })
   @MaxLength(60)
@@ -42,7 +42,7 @@ export class DatosPersonalesDto {
 
   @ApiPropertyOptional({ example: 'González' })
   @IsOptional()
-  @Transform(recortar)
+  @Recortar()
   @IsString()
   @MaxLength(60)
   apellido_materno?: string;
@@ -55,7 +55,7 @@ export class DatosPersonalesDto {
 
   @ApiPropertyOptional({ example: 'Concepción' })
   @IsOptional()
-  @Transform(recortar)
+  @Recortar()
   @IsString()
   @MaxLength(100)
   ciudad_residencia?: string;

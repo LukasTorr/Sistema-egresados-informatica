@@ -1,0 +1,309 @@
+import { HttpClient } from '@angular/common/http';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+
+import { API_URL, mensajeError } from '../../../core/api';
+import { formatearRut, rutValidator } from '../../../core/validators/rut.validator';
+import { EncuestaResumen, TipoActividad, etiquetaTipo, fechaHora } from './actividades.model';
+
+interface EgresadoAsistencia {
+  id_egresado: number;
+  rut: string;
+  nombres: string;
+  apellido_paterno: string;
+  apellido_materno: string | null;
+  anio_egreso: number | null;
+}
+
+interface Asistencia {
+  id_asistencia: number;
+  id_egresado: number;
+  asistio: boolean;
+  egresado: EgresadoAsistencia;
+}
+
+interface ArchivoInforme {
+  id_archivo: number;
+  tipo: 'INFORME' | 'EVIDENCIA';
+  nombre_original: string;
+  mime: string;
+  tamano: number;
+  descripcion: string | null;
+  fecha_subida: string;
+}
+
+interface InformeCierre {
+  id_informe: number;
+  objetivo: string;
+  flujo: string;
+  resultados: string | null;
+  observaciones: string | null;
+  total_inscritos: number;
+  total_asistentes: number;
+  porcentaje_asistencia: string;
+  fecha_actualizacion: string;
+  archivos: ArchivoInforme[];
+}
+
+interface ActividadDetalle {
+  id_actividad: number;
+  nombre: string;
+  objetivo: string;
+  descripcion: string | null;
+  tipo: TipoActividad;
+  lugar: string | null;
+  fecha_inicio: string;
+  fecha_termino: string | null;
+  cupo: number | null;
+  codigo_asistencia: string | null;
+  asistencias: Asistencia[];
+  encuestas: EncuestaResumen[];
+  informe_cierre: InformeCierre | null;
+}
+
+@Component({
+  selector: 'app-actividad-detalle',
+  standalone: true,
+  imports: [ReactiveFormsModule, RouterLink],
+  templateUrl: './actividad-detalle.component.html',
+  styleUrls: ['../../secretaria/registrar/registrar-egresado.component.css', '../gestion.css'],
+})
+export class ActividadDetalleComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+
+  readonly etiquetaTipo = etiquetaTipo;
+  readonly fechaHora = fechaHora;
+
+  private readonly id = Number(this.route.snapshot.paramMap.get('id'));
+  private readonly base = `${API_URL}/actividades/${this.id}`;
+
+  readonly actividad = signal<ActividadDetalle | null>(null);
+  readonly mensajeOk = signal<string | null>(null);
+  readonly error = signal<string | null>(null);
+  readonly guardandoInforme = signal(false);
+  readonly subiendo = signal(false);
+  readonly confirmandoEliminar = signal(false);
+  readonly archivoElegido = signal<File | null>(null);
+
+  readonly asistentes = computed(() => this.actividad()?.asistencias.filter((a) => a.asistio).length ?? 0);
+  readonly inscritos = computed(() => this.actividad()?.asistencias.length ?? 0);
+  readonly porcentaje = computed(() =>
+    this.inscritos() ? Math.round((this.asistentes() / this.inscritos()) * 100) : 0,
+  );
+
+  readonly formAsistencia = this.fb.nonNullable.group({
+    rut: ['', [Validators.required, rutValidator()]],
+  });
+
+  readonly formInforme = this.fb.nonNullable.group({
+    objetivo: ['', Validators.required],
+    flujo: ['', Validators.required],
+    resultados: [''],
+    observaciones: [''],
+  });
+
+  readonly formArchivo = this.fb.nonNullable.group({
+    tipo: ['EVIDENCIA' as 'INFORME' | 'EVIDENCIA'],
+    descripcion: [''],
+  });
+
+  constructor() {
+    this.cargar();
+  }
+
+  nombre(e: EgresadoAsistencia): string {
+    return [e.nombres, e.apellido_paterno, e.apellido_materno].filter(Boolean).join(' ');
+  }
+
+  onRutInput(evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    this.formAsistencia.controls.rut.setValue(formatearRut(input.value), { emitEvent: false });
+  }
+
+  registrarAsistencia(): void {
+    this.limpiarMensajes();
+    if (this.formAsistencia.invalid) {
+      this.formAsistencia.markAllAsTouched();
+      return;
+    }
+    this.http.post<Asistencia>(`${this.base}/asistencias`, { rut: this.formAsistencia.getRawValue().rut }).subscribe({
+      next: (a) => {
+        this.formAsistencia.reset();
+        this.mensajeOk.set(`Asistencia registrada: ${this.nombre(a.egresado)}.`);
+        this.cargar();
+      },
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible registrar la asistencia.')),
+    });
+  }
+
+  alternarAsistencia(a: Asistencia): void {
+    this.limpiarMensajes();
+    this.http.patch(`${this.base}/asistencias/${a.id_egresado}`, { asistio: !a.asistio }).subscribe({
+      next: () => this.cargar(),
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible actualizar la asistencia.')),
+    });
+  }
+
+  quitar(a: Asistencia): void {
+    this.limpiarMensajes();
+    this.http.delete(`${this.base}/asistencias/${a.id_egresado}`).subscribe({
+      next: () => this.cargar(),
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible quitar al egresado.')),
+    });
+  }
+
+  guardarInforme(): void {
+    this.limpiarMensajes();
+    if (this.formInforme.invalid) {
+      this.formInforme.markAllAsTouched();
+      return;
+    }
+    const v = this.formInforme.getRawValue();
+    this.guardandoInforme.set(true);
+    this.http
+      .put(`${this.base}/informe`, {
+        objetivo: v.objetivo,
+        flujo: v.flujo,
+        resultados: v.resultados || undefined,
+        observaciones: v.observaciones || undefined,
+      })
+      .subscribe({
+        next: () => {
+          this.guardandoInforme.set(false);
+          this.mensajeOk.set('Informe de cierre guardado. Ya puedes adjuntar el PDF y las evidencias.');
+          this.cargar();
+        },
+        error: (err) => {
+          this.guardandoInforme.set(false);
+          this.error.set(mensajeError(err, 'No fue posible guardar el informe.'));
+        },
+      });
+  }
+
+  elegirArchivo(evento: Event): void {
+    this.archivoElegido.set((evento.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  subirArchivo(input: HTMLInputElement): void {
+    this.limpiarMensajes();
+    const archivo = this.archivoElegido();
+    if (!archivo) {
+      this.error.set('Selecciona un archivo.');
+      return;
+    }
+    const v = this.formArchivo.getRawValue();
+    const datos = new FormData();
+    datos.append('archivo', archivo);
+    datos.append('tipo', v.tipo);
+    if (v.descripcion) datos.append('descripcion', v.descripcion);
+    this.subiendo.set(true);
+    this.http.post(`${this.base}/informe/archivos`, datos).subscribe({
+      next: () => {
+        this.subiendo.set(false);
+        input.value = '';
+        this.archivoElegido.set(null);
+        this.formArchivo.reset({ tipo: 'EVIDENCIA', descripcion: '' });
+        this.mensajeOk.set('Archivo subido.');
+        this.cargar();
+      },
+      error: (err) => {
+        this.subiendo.set(false);
+        this.error.set(mensajeError(err, 'No fue posible subir el archivo.'));
+      },
+    });
+  }
+
+  verArchivo(a: ArchivoInforme): void {
+    this.http.get(`${API_URL}/actividades/informes/archivos/${a.id_archivo}`, { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank');
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible abrir el archivo.')),
+    });
+  }
+
+  eliminarArchivo(a: ArchivoInforme): void {
+    this.limpiarMensajes();
+    this.http.delete(`${API_URL}/actividades/informes/archivos/${a.id_archivo}`).subscribe({
+      next: () => this.cargar(),
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible eliminar el archivo.')),
+    });
+  }
+
+  tamano(bytes: number): string {
+    return bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+  }
+
+  regenerarCodigo(): void {
+    this.limpiarMensajes();
+    this.http.post<{ codigo_asistencia: string }>(`${this.base}/codigo-asistencia`, {}).subscribe({
+      next: (r) => {
+        this.actividad.update((a) => (a ? { ...a, codigo_asistencia: r.codigo_asistencia } : a));
+        this.mensajeOk.set('Se generó un código nuevo. El anterior ya no sirve.');
+      },
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible generar el código.')),
+    });
+  }
+
+  /** HU-08: lista de asistentes en CSV (se abre en Excel). */
+  descargarLista(): void {
+    const a = this.actividad();
+    if (!a) return;
+    const celda = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const filas = [
+      ['RUT', 'Nombre', 'Año de egreso', 'Estado'].map(celda).join(';'),
+      ...a.asistencias.map((r) =>
+        [r.egresado.rut, this.nombre(r.egresado), r.egresado.anio_egreso, r.asistio ? 'Asistió' : 'Inscrito (no asistió)']
+          .map(celda)
+          .join(';'),
+      ),
+    ];
+    const blob = new Blob(['\ufeff' + filas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement('a');
+    enlace.href = url;
+    enlace.download = `asistencia-${a.nombre.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+    enlace.click();
+    URL.revokeObjectURL(url);
+  }
+
+  eliminarActividad(): void {
+    this.http.delete(this.base).subscribe({
+      next: () => this.router.navigate(['..'], { relativeTo: this.route }),
+      error: (err) => {
+        this.confirmandoEliminar.set(false);
+        this.error.set(mensajeError(err, 'No fue posible eliminar la actividad.'));
+      },
+    });
+  }
+
+  private limpiarMensajes(): void {
+    this.mensajeOk.set(null);
+    this.error.set(null);
+  }
+
+  private cargar(): void {
+    this.http.get<ActividadDetalle>(this.base).subscribe({
+      next: (a) => {
+        const primeraCarga = !this.actividad();
+        this.actividad.set(a);
+        if (primeraCarga || this.formInforme.pristine) {
+          const i = a.informe_cierre;
+          this.formInforme.reset({
+            objetivo: i?.objetivo ?? a.objetivo,
+            flujo: i?.flujo ?? '',
+            resultados: i?.resultados ?? '',
+            observaciones: i?.observaciones ?? '',
+          });
+        }
+      },
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible cargar la actividad.')),
+    });
+  }
+}
