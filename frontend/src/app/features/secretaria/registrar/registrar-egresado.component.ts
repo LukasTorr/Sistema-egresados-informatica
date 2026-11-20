@@ -12,6 +12,7 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { API_URL, mensajeError } from '../../../core/api';
+import { CatalogosService } from '../../../core/services/catalogos.service';
 import {
   formatearRut,
   rutValidator,
@@ -32,6 +33,12 @@ type Campo =
   | 'anioIngreso'
   | 'anioEgreso';
 
+interface Acceso {
+  correo: string;
+  correo_enviado: boolean;
+  contrasena_temporal?: string;
+}
+
 interface ItemChecklist {
   estado: 'ok' | 'error' | 'pending';
   texto: string;
@@ -44,11 +51,6 @@ const ESTADOS: Record<Situacion, string> = {
   estudiando: 'ESTUDIANDO',
   otro: 'OTRO',
 };
-
-interface Especialidad {
-  id_especialidad: number;
-  nombre: string;
-}
 
 const ANIO_ACTUAL = new Date().getFullYear();
 
@@ -94,7 +96,7 @@ export class RegistrarEgresadoComponent {
     (_, i) => ANIO_ACTUAL - i,
   );
 
-  readonly especialidades = signal<Especialidad[]>([]);
+  readonly especialidades = inject(CatalogosService).especialidades;
   readonly errorServidor = signal<string | null>(null);
 
   readonly situaciones: { valor: Situacion; etiqueta: string }[] = [
@@ -127,17 +129,11 @@ export class RegistrarEgresadoComponent {
     anioTitulacion: [''],
     area: [''],
     situacion: ['empleado' as Situacion, Validators.required],
-    contrasena: ['', Validators.minLength(8)],
     empresa: [''],
     cargo: [''],
   });
 
-  constructor() {
-    this.http.get<Especialidad[]>(`${API_URL}/especialidades`).subscribe({
-      next: (lista) => this.especialidades.set(lista),
-    });
-  }
-
+  
   private readonly valores = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
   });
@@ -264,17 +260,19 @@ export class RegistrarEgresadoComponent {
         empresa: conEmpresa ? v.empresa || undefined : undefined,
         cargo: conEmpresa ? v.cargo || undefined : undefined,
       },
-      contrasena_inicial: v.contrasena || undefined,
     };
 
-    this.http.post(`${API_URL}/egresados`, body).subscribe({
-      next: () => {
+    this.http.post<{ acceso: Acceso | null }>(`${API_URL}/egresados`, body).subscribe({
+      next: ({ acceso }) => {
         this.correosExistentes.push(correo);
         this.guardando.set(false);
         this.mensajeOk.set(
-          v.contrasena
-            ? `Egresado registrado. Puede iniciar sesión con ${correo}.`
-            : 'Egresado registrado.',
+          !acceso
+            ? 'Egresado registrado.'
+            : acceso.correo_enviado
+              ? `Egresado registrado. Le enviamos a ${acceso.correo} su contraseña temporal; al ingresar deberá cambiarla.`
+              : `Egresado registrado, pero no se pudo enviar el correo a ${acceso.correo}. ` +
+                `Entrégale esta contraseña temporal: ${acceso.contrasena_temporal} (usuario: su RUT o correo).`,
         );
         this.form.reset();
       },

@@ -18,3 +18,13 @@ export class PaginacionDto {
   @Max(100)
   por_pagina: number = 20;
 }
+
+/** skip/take de Prisma para la página pedida. */
+export function rangoPagina({ pagina, por_pagina }: PaginacionDto) {
+  return { skip: (pagina - 1) * por_pagina, take: por_pagina };
+}
+
+/** Forma común de todas las respuestas paginadas de la API. */
+export function respuestaPaginada<T>({ pagina, por_pagina }: PaginacionDto, total: number, datos: T[]) {
+  return { total, pagina, por_pagina, total_paginas: Math.ceil(total / por_pagina), datos };
+}

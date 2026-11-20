@@ -1,0 +1,31 @@
+.preguntas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pregunta {
+  border: 1px solid var(--p-border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pregunta__cab {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  color: var(--p-ink);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--p-ink);
+  padding-top: 20px;
+}

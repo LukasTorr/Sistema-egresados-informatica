@@ -7,6 +7,8 @@ export interface UsuarioToken {
   rol: RolCuenta;
   id_egresado?: number;
   id_funcionario?: number;
+  /** true mientras la cuenta tenga una contraseña temporal que debe cambiar. */
+  temporal?: boolean;
 }
 
 export const UsuarioActual = createParamDecorator(

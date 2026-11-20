@@ -280,3 +280,34 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Celular: las columnas pueden encogerse hasta el ancho de la pantalla. */
+.layout > *,
+.row > *,
+.field {
+  min-width: 0;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .tabs {
+    display: flex;
+    align-self: stretch;
+  }
+
+  .tabs__item {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 6px;
+    white-space: normal;
+    height: auto;
+    min-height: 30px;
+    line-height: 1.2;
+  }
+}

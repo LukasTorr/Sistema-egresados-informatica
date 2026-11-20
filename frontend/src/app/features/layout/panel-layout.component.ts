@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -21,39 +21,38 @@ interface ConfigRol {
   items: ItemMenu[];
 }
 
+// Páginas de gestión que comparten la Jefatura de Carrera y la Secretaría.
 const ITEMS_GESTION = (base: string): ItemMenu[] => [
-  { etiqueta: 'Inicio', ruta: base, exacto: true },
   { etiqueta: 'Directorio', ruta: `${base}/directorio`, exacto: false },
   { etiqueta: 'Registrar egresado', ruta: `${base}/registrar`, exacto: false },
   { etiqueta: 'Carga masiva', ruta: `${base}/carga-masiva`, exacto: false },
   { etiqueta: 'Comunicaciones', ruta: `${base}/comunicaciones`, exacto: false },
   { etiqueta: 'Ofertas laborales', ruta: `${base}/ofertas`, exacto: false },
   { etiqueta: 'Actividades', ruta: `${base}/actividades`, exacto: false },
-  { etiqueta: 'Encuestas e informes', ruta: `${base}/encuestas`, exacto: false },
+  { etiqueta: 'Encuestas', ruta: `${base}/encuestas`, exacto: false },
+  { etiqueta: 'Informes de cierre', ruta: `${base}/informes`, exacto: false },
 ];
 
+const CONFIG_JEFATURA: ConfigRol = {
+  titulo: 'Jefatura',
+  cargoPorDefecto: 'Jefatura de Carrera',
+  admin: true,
+  items: [
+    { etiqueta: 'Panel de métricas', ruta: '/jefatura', exacto: true },
+    ...ITEMS_GESTION('/jefatura'),
+    { etiqueta: 'Cuentas del personal', ruta: '/jefatura/funcionarios', exacto: false },
+  ],
+};
+
 const CONFIG: Record<string, ConfigRol> = {
-  administrador: {
-    titulo: 'Administración',
-    cargoPorDefecto: 'Administrador',
-    admin: true,
-    items: [...ITEMS_GESTION('/admin'), { etiqueta: 'Funcionarios', ruta: '/admin/funcionarios', exacto: false }],
-  },
+  // Sesiones antiguas con rol "administrador" se muestran como Jefatura.
+  administrador: CONFIG_JEFATURA,
+  jefe_carrera: CONFIG_JEFATURA,
   secretaria: {
     titulo: 'Secretaría',
     cargoPorDefecto: 'Secretaría DICI',
     admin: true,
-    items: ITEMS_GESTION('/secretaria'),
-  },
-  jefe_carrera: {
-    titulo: 'Jefatura',
-    cargoPorDefecto: 'Jefatura de Carrera',
-    admin: true,
-    items: [
-      { etiqueta: 'Panel de métricas', ruta: '/jefatura', exacto: true },
-      { etiqueta: 'Directorio', ruta: '/jefatura/directorio', exacto: false },
-      { etiqueta: 'Informes de cierre', ruta: '/jefatura/informes', exacto: false },
-    ],
+    items: [{ etiqueta: 'Inicio', ruta: '/secretaria', exacto: true }, ...ITEMS_GESTION('/secretaria')],
   },
   egresado: {
     titulo: 'Egresado',
@@ -83,6 +82,8 @@ export class PanelLayoutComponent {
   readonly tema = inject(TemaService);
 
   readonly usuario = this.auth.usuarioActual;
+  /** false mientras la cuenta tenga contraseña temporal: no se carga nada hasta que la cambie. */
+  readonly sesionLista = computed(() => !!this.usuario() && !this.usuario()!.debeCambiarContrasena);
 
   readonly config = computed<ConfigRol>(() => {
     const rol = this.usuario()?.rol ?? 'egresado';
@@ -94,6 +95,8 @@ export class PanelLayoutComponent {
   readonly seccionActual = signal('Inicio');
   readonly confirmandoCierreSesion = signal(false);
   readonly menuAbierto = signal<'notificaciones' | 'usuario' | null>(null);
+  /** Barra lateral desplegada en pantallas angostas (celular/tablet). */
+  readonly barraAbierta = signal(false);
 
   readonly rutaBase = computed(() => this.auth.rutaInicio(this.usuario()?.rol ?? 'egresado'));
 
@@ -118,13 +121,15 @@ export class PanelLayoutComponent {
   // Rol de la cuenta para el título del menú; un funcionario se muestra con su cargo.
   readonly rolVisible = computed(() => {
     const u = this.usuario();
-    if (u?.rolCuenta === 'ADMINISTRADOR') return 'Administrador';
     if (u?.rolCuenta === 'EGRESADO') return 'Egresado';
     return this.cargo();
   });
 
   constructor() {
-    this.notificaciones.cargar();
+    // Las notificaciones se piden cuando la cuenta ya no tiene contraseña temporal.
+    effect(() => {
+      if (this.sesionLista()) untracked(() => this.notificaciones.cargar());
+    });
     this.actualizarSeccion();
     this.router.events
       .pipe(
@@ -133,6 +138,7 @@ export class PanelLayoutComponent {
       )
       .subscribe(() => {
         this.menuAbierto.set(null);
+        this.barraAbierta.set(false);
         this.actualizarSeccion();
       });
   }
@@ -141,6 +147,11 @@ export class PanelLayoutComponent {
   @HostListener('document:keydown.escape')
   cerrarMenus(): void {
     this.menuAbierto.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  cerrarBarra(): void {
+    this.barraAbierta.set(false);
   }
 
   alternarMenu(menu: 'notificaciones' | 'usuario', evento: Event): void {
@@ -156,6 +167,13 @@ export class PanelLayoutComponent {
     const item = [...items].reverse().find((m) => url.startsWith(m.ruta));
     const fuera = url.endsWith('/ajustes') ? 'Ajustes' : null;
     this.seccionActual.set(fuera ?? item?.etiqueta ?? items[0].etiqueta);
+  }
+
+  /** Buscador de la barra superior: abre el directorio filtrado (HU-02). */
+  buscarEgresado(input: HTMLInputElement): void {
+    const busqueda = input.value.trim();
+    this.router.navigate([`${this.rutaBase()}/directorio`], { queryParams: busqueda ? { busqueda } : {} });
+    input.value = '';
   }
 
   pedirConfirmacionCierreSesion(): void {

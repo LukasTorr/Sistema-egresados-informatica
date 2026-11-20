@@ -1,7 +1,37 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 
-import { API_URL } from '../../../core/api';
+import { API_URL, mensajeError } from '../../../core/api';
+import { numero } from '../../../core/formato';
+
+interface Metricas {
+  total_egresados: number;
+  perfiles_completos: number;
+  porcentaje_perfiles_completos: number;
+  con_situacion_laboral: number;
+  porcentaje_empleabilidad: number;
+  participantes_actividades: number;
+  porcentaje_participacion: number;
+  egresados_encuestados: number;
+  porcentaje_respuesta_encuestas: number;
+  informes_cierre: number;
+  asistencia_promedio: number;
+}
+
+interface Tarjeta {
+  titulo: string;
+  valor: string;
+  detalle: string;
+}
+
+const TITULOS = [
+  'Egresados en directorio',
+  'Empleabilidad',
+  'Perfiles completos',
+  'Participación en actividades',
+  'Respuesta a encuestas',
+  'Asistencia promedio',
+];
 
 @Component({
   selector: 'app-jefatura-inicio',
@@ -11,6 +41,10 @@ import { API_URL } from '../../../core/api';
     <p class="subtitulo">
       Evidencia cuantitativa para el proceso de acreditación de ICCI
     </p>
+
+    @if (error()) {
+      <p class="card error" role="alert">{{ error() }}</p>
+    }
 
     <section class="metricas">
       @for (m of metricas(); track m.titulo) {
@@ -65,8 +99,12 @@ import { API_URL } from '../../../core/api';
       }
       .card__detalle {
         font-size: 0.78rem;
-        color: var(--p-ok);
+        color: var(--p-muted);
         margin: 0;
+      }
+      .error {
+        color: var(--p-danger);
+        margin: 0 0 16px;
       }
       .aviso {
         font-size: 0.88rem;
@@ -83,32 +121,25 @@ import { API_URL } from '../../../core/api';
 export class JefaturaInicioComponent {
   private readonly http = inject(HttpClient);
 
-  readonly metricas = signal([
-    {
-      titulo: 'Egresados en directorio',
-      valor: '…',
-      detalle: '100% de la BD',
-    },
-    { titulo: 'Empleabilidad', valor: '87%', detalle: '+3 pp vs 2025' },
-    { titulo: 'Empleo en el área', valor: '78%', detalle: 'de los empleados' },
-    { titulo: 'Meses al 1er empleo', valor: '4,2', detalle: '-0,6 vs 2025' },
-    {
-      titulo: 'Participación en actividades',
-      valor: '31%',
-      detalle: 'egresados que asistieron',
-    },
-    {
-      titulo: 'Respuesta a encuestas',
-      valor: '64%',
-      detalle: 'de los encuestados',
-    },
-  ]);
+  readonly error = signal<string | null>(null);
+  readonly metricas = signal<Tarjeta[]>(TITULOS.map((titulo) => ({ titulo, valor: '…', detalle: '' })));
 
   constructor() {
-    this.http
-      .get<{ total: number }>(`${API_URL}/egresados`, { params: { por_pagina: 1 } })
-      .subscribe((res) =>
-        this.metricas.update((m) => [{ ...m[0], valor: res.total.toLocaleString('es-CL') }, ...m.slice(1)]),
-      );
+    this.http.get<Metricas>(`${API_URL}/egresados/metricas`).subscribe({
+      next: (m) => this.metricas.set(this.armarTarjetas(m)),
+      error: (err) => this.error.set(mensajeError(err, 'No se pudieron cargar las métricas.')),
+    });
+  }
+
+  private armarTarjetas(m: Metricas): Tarjeta[] {
+    const valores: [string, string][] = [
+      [numero(m.total_egresados), `${numero(m.perfiles_completos)} con perfil completo`],
+      [`${m.porcentaje_empleabilidad}%`, `de ${numero(m.con_situacion_laboral)} con situación laboral informada`],
+      [`${m.porcentaje_perfiles_completos}%`, 'del directorio'],
+      [`${m.porcentaje_participacion}%`, `${numero(m.participantes_actividades)} egresados asistieron a alguna`],
+      [`${m.porcentaje_respuesta_encuestas}%`, `${numero(m.egresados_encuestados)} egresados respondieron`],
+      [`${m.asistencia_promedio}%`, `en ${numero(m.informes_cierre)} informes de cierre`],
+    ];
+    return TITULOS.map((titulo, i) => ({ titulo, valor: valores[i][0], detalle: valores[i][1] }));
   }
 }

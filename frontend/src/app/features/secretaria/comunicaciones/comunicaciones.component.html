@@ -1,6 +1,6 @@
 <header class="head">
   <h1 class="head__title">Comunicaciones</h1>
-  <p class="head__subtitle">HU-04 · Publica avisos del departamento para los egresados</p>
+  <p class="head__subtitle">Publica avisos del departamento para los egresados</p>
 </header>
 
 @if (mensajeOk()) {
@@ -27,7 +27,7 @@
         @if (invalido('contenido')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
       </div>
 
-      <div class="row row--2">
+      <div class="row row--3">
         <div class="field">
           <label for="id_especialidad">Especialidad</label>
           <select id="id_especialidad" formControlName="id_especialidad">
@@ -37,10 +37,28 @@
             }
           </select>
         </div>
-        <div class="field">
-          <label for="anio_egreso">Año de egreso</label>
-          <input id="anio_egreso" type="number" min="1950" formControlName="anio_egreso" placeholder="Todos" />
+        <div class="field" [class.field--error]="form.errors?.['rangoInvalido']">
+          <label for="anio_egreso_desde">Egresados desde el año</label>
+          <input id="anio_egreso_desde" type="number" min="1950" formControlName="anio_egreso_desde" placeholder="Sin límite" />
         </div>
+        <div class="field" [class.field--error]="form.errors?.['rangoInvalido']">
+          <label for="anio_egreso_hasta">Hasta el año</label>
+          <input id="anio_egreso_hasta" type="number" min="1950" formControlName="anio_egreso_hasta" placeholder="Sin límite" />
+        </div>
+      </div>
+      @if (form.errors?.['rangoInvalido']) {
+        <span class="field__hint field__hint--error">El año "desde" no puede ser mayor que el año "hasta".</span>
+      }
+
+      <div class="field">
+        <label for="canal">Enviar por</label>
+        <select id="canal" formControlName="canal">
+          <option value="PORTAL">Solo portal</option>
+          <option value="PORTAL_Y_CORREO" [disabled]="!correoHabilitado()">Portal y correo</option>
+        </select>
+        @if (!correoHabilitado()) {
+          <span class="field__hint">El envío por correo se activa cuando se configure la cuenta de correo del departamento.</span>
+        }
       </div>
 
       <div class="acciones">
@@ -60,6 +78,7 @@
             <p class="lista__titulo">{{ c.titulo }}</p>
             <p class="lista__meta">
               {{ fecha(c.fecha_publicacion) }} · {{ destinatarios(c) }} · {{ c.total_destinatarios }} destinatario(s)
+              @if (c.canal !== 'PORTAL') { · {{ c.correos_enviados }} correo(s) }
             </p>
           </li>
         } @empty {

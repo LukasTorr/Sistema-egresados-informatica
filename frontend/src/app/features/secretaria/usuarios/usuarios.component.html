@@ -1,6 +1,6 @@
 <header class="head">
-  <h1 class="head__title">Funcionarios</h1>
-  <p class="head__subtitle">Crea y administra las cuentas de secretaría, jefatura y otros administradores</p>
+  <h1 class="head__title">Cuentas del personal</h1>
+  <p class="head__subtitle">Crea y administra las cuentas de Secretaría y Jefatura de Carrera</p>
 </header>
 
 @if (mensajeOk()) {
@@ -12,7 +12,7 @@
 
 <form [formGroup]="form" (ngSubmit)="crear()" novalidate>
   <section class="card">
-    <h2 class="card__title">Nuevo funcionario</h2>
+    <h2 class="card__title">Nueva cuenta</h2>
 
     <div class="row row--3">
       <div class="field" [class.field--error]="invalido('nombres')">
@@ -55,10 +55,13 @@
     </div>
 
     <div class="pie">
-      <label class="check-admin">
-        <input type="checkbox" formControlName="esAdministrador" />
-        Administrador (puede crear y desactivar cuentas)
-      </label>
+      <p class="nota-cargo">
+        @if (form.controls.cargo.value === 'JEFE_CARRERA') {
+          Jefatura de Carrera: todos los permisos, incluida la gestión de cuentas del personal.
+        } @else {
+          Secretaría: gestiona egresados, carga masiva, comunicaciones, actividades, encuestas e informes.
+        }
+      </p>
       <button type="submit" class="btn btn--primary" [disabled]="enviando()">
         {{ enviando() ? 'Creando…' : 'Crear cuenta' }}
       </button>
@@ -75,7 +78,6 @@
           <th>Nombre</th>
           <th>Correo</th>
           <th>Cargo</th>
-          <th>Rol</th>
           <th>Estado</th>
           <th></th>
         </tr>
@@ -86,7 +88,6 @@
             <td>{{ nombre(c) }}</td>
             <td>{{ c.correo }}</td>
             <td>{{ cargo(c) }}</td>
-            <td>{{ c.rol === 'ADMINISTRADOR' ? 'Administrador' : 'Funcionario' }}</td>
             <td>
               <span class="estado" [class.estado--off]="!c.activo">{{ c.activo ? 'Activa' : 'Desactivada' }}</span>
               @if (c.debe_cambiar_contrasena) {
@@ -102,7 +103,7 @@
             </td>
           </tr>
         } @empty {
-          <tr><td colspan="6" class="tabla__vacia">No hay cuentas del personal.</td></tr>
+          <tr><td colspan="5" class="tabla__vacia">No hay cuentas del personal.</td></tr>
         }
       </tbody>
     </table>

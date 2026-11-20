@@ -5,7 +5,17 @@
   <title>Sistema de Egresados ICCI</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="icon" href="icono-icci.ico" sizes="any">
+  <link rel="icon" type="image/png" href="icono-icci-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="icono-icci-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Archivo para todo el texto; Source Serif 4 solo para el nombre del sistema (se pide solo con esas letras para que pese poco). -->
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600&text=SistemadeSeguimientodeEgresados%20&display=swap" rel="stylesheet">
+  <!-- La foto del login se pide de inmediato, sin esperar a que cargue Angular. -->
+  <link rel="preload" as="image" type="image/webp" href="fondo-login-movil.webp" media="(max-width: 860px)" fetchpriority="high">
+  <link rel="preload" as="image" type="image/webp" href="fondo-login.webp" media="(min-width: 861px)" fetchpriority="high">
 </head>
 <body>
   <app-root></app-root>

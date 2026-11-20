@@ -10,16 +10,19 @@ const ajustes = (area: string) => ({
   path: 'ajustes',
   loadComponent: () =>
     import('./features/ajustes/ajustes.component').then((m) => m.AjustesComponent),
-  title: `Ajustes | ${area} ICCI`,
 });
 
-// Páginas que comparten la Administración y la Secretaría.
-const gestionEgresados = (area: string): Routes => [
+// Páginas de gestión que comparten la Jefatura de Carrera y la Secretaría.
+const paginasGestion = (area: string): Routes => [
   {
-    path: '',
+    path: 'directorio',
     loadComponent: () =>
-      import('./features/secretaria/inicio/secretaria-inicio.component').then((m) => m.SecretariaInicioComponent),
-    title: `Inicio | ${area} ICCI`,
+      import('./features/gestion/directorio/directorio.component').then((m) => m.DirectorioComponent),
+  },
+  {
+    path: 'ofertas',
+    loadComponent: () =>
+      import('./features/gestion/ofertas/ofertas.component').then((m) => m.OfertasComponent),
   },
   {
     path: 'registrar',
@@ -27,7 +30,13 @@ const gestionEgresados = (area: string): Routes => [
       import('./features/secretaria/registrar/registrar-egresado.component').then(
         (m) => m.RegistrarEgresadoComponent,
       ),
-    title: `Registrar egresado | ${area} ICCI`,
+  },
+  {
+    path: 'carga-masiva',
+    loadComponent: () =>
+      import('./features/secretaria/carga-masiva/carga-masiva.component').then(
+        (m) => m.CargaMasivaComponent,
+      ),
   },
   {
     path: 'comunicaciones',
@@ -35,7 +44,42 @@ const gestionEgresados = (area: string): Routes => [
       import('./features/secretaria/comunicaciones/comunicaciones.component').then(
         (m) => m.ComunicacionesComponent,
       ),
-    title: `Comunicaciones | ${area} ICCI`,
+  },
+  {
+    path: 'actividades',
+    loadComponent: () =>
+      import('./features/gestion/actividades/actividades.component').then((m) => m.ActividadesComponent),
+  },
+  {
+    path: 'actividades/:id',
+    loadComponent: () =>
+      import('./features/gestion/actividades/actividad-detalle.component').then(
+        (m) => m.ActividadDetalleComponent,
+      ),
+  },
+  {
+    path: 'actividades/:id/informe',
+    loadComponent: () =>
+      import('./features/gestion/informes/informe-consolidado.component').then(
+        (m) => m.InformeConsolidadoComponent,
+      ),
+  },
+  {
+    path: 'informes',
+    loadComponent: () =>
+      import('./features/gestion/informes/informes.component').then((m) => m.InformesComponent),
+  },
+  {
+    path: 'encuestas',
+    loadComponent: () =>
+      import('./features/gestion/encuestas/encuestas.component').then((m) => m.EncuestasComponent),
+  },
+  {
+    path: 'encuestas/:id',
+    loadComponent: () =>
+      import('./features/gestion/encuestas/resultados-encuesta.component').then(
+        (m) => m.ResultadosEncuestaComponent,
+      ),
   },
 ];
 
@@ -47,31 +91,39 @@ export const routes: Routes = [
       import('./features/auth/login/login.component').then(
         (m) => m.LoginComponent,
       ),
-    title: 'Iniciar sesión | Sistema de Egresados ICCI',
   },
   {
-    path: 'registro',
+    path: 'recuperar-clave',
     loadComponent: () =>
-      import('./features/auth/register/register.component').then(
-        (m) => m.RegisterComponent,
+      import('./features/auth/recuperar/recuperar-clave.component').then(
+        (m) => m.RecuperarClaveComponent,
       ),
-    title: 'Activar cuenta | Sistema de Egresados ICCI',
   },
 
-  // ---- Administración ----
+  // La zona de Administración se unió a la de Jefatura de Carrera.
+  { path: 'admin', redirectTo: 'jefatura' },
+  { path: 'admin/:pagina', redirectTo: 'jefatura/:pagina' },
+
+  // ---- Jefatura de carrera: todos los permisos ----
   {
-    path: 'admin',
-    canActivate: [rolGuard(['administrador'])],
+    path: 'jefatura',
+    canActivate: [rolGuard(['jefe_carrera', 'administrador'])],
     loadComponent: layout,
     children: [
-      ...gestionEgresados('Administración'),
+      {
+        path: '',
+        loadComponent: () =>
+          import('./features/jefatura/inicio/jefatura-inicio.component').then(
+            (m) => m.JefaturaInicioComponent,
+          ),
+      },
+      ...paginasGestion('Jefatura'),
       {
         path: 'funcionarios',
         loadComponent: () =>
           import('./features/secretaria/usuarios/usuarios.component').then((m) => m.UsuariosComponent),
-        title: 'Funcionarios | Administración ICCI',
       },
-      ajustes('Administración'),
+      ajustes('Jefatura'),
       { path: '**', redirectTo: '' },
     ],
   },
@@ -81,29 +133,19 @@ export const routes: Routes = [
     path: 'secretaria',
     canActivate: [rolGuard(['secretaria'])],
     loadComponent: layout,
-    children: [...gestionEgresados('Secretaría'), ajustes('Secretaría'), { path: '**', redirectTo: '' }],
-  },
-
-  // ---- Jefatura de carrera (admin) ----
-  {
-    path: 'jefatura',
-    canActivate: [rolGuard(['jefe_carrera'])],
-    loadComponent: layout,
     children: [
       {
         path: '',
         loadComponent: () =>
-          import('./features/jefatura/inicio/jefatura-inicio.component').then(
-            (m) => m.JefaturaInicioComponent,
-          ),
-        title: 'Panel de métricas | Jefatura ICCI',
+          import('./features/secretaria/inicio/secretaria-inicio.component').then((m) => m.SecretariaInicioComponent),
       },
-      ajustes('Jefatura'),
+      ...paginasGestion('Secretaría'),
+      ajustes('Secretaría'),
       { path: '**', redirectTo: '' },
     ],
   },
 
-  // ---- Egresado (usuario común) ----
+  // ---- Egresado ----
   {
     path: 'egresado',
     canActivate: [rolGuard(['egresado'])],
@@ -115,7 +157,6 @@ export const routes: Routes = [
           import('./features/egresado/inicio/egresado-inicio.component').then(
             (m) => m.EgresadoInicioComponent,
           ),
-        title: 'Inicio | Egresado ICCI',
       },
       {
         path: 'perfil',
@@ -123,14 +164,38 @@ export const routes: Routes = [
           import('./features/dashboard/perfil/perfil.component').then(
             (m) => m.PerfilComponent,
           ),
-        title: 'Mi perfil | Egresado ICCI',
+      },
+      {
+        path: 'ofertas',
+        loadComponent: () =>
+          import('./features/egresado/ofertas/mis-ofertas.component').then((m) => m.MisOfertasComponent),
+      },
+      {
+        path: 'actividades',
+        loadComponent: () =>
+          import('./features/egresado/actividades/mis-actividades.component').then(
+            (m) => m.MisActividadesComponent,
+          ),
+      },
+      {
+        path: 'encuestas',
+        loadComponent: () =>
+          import('./features/egresado/encuestas/mis-encuestas.component').then(
+            (m) => m.MisEncuestasComponent,
+          ),
+      },
+      {
+        path: 'encuestas/:id',
+        loadComponent: () =>
+          import('./features/egresado/encuestas/responder-encuesta.component').then(
+            (m) => m.ResponderEncuestaComponent,
+          ),
       },
       ajustes('Egresado'),
       { path: '**', redirectTo: '' },
     ],
   },
 
-  // El dashboard anterior queda reemplazado por la zona del egresado.
   { path: 'dashboard', redirectTo: 'egresado' },
   { path: '**', redirectTo: 'login' },
 ];

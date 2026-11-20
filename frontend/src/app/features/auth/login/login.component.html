@@ -1,14 +1,21 @@
 <div class="auth-screen">
   <aside class="auth-side">
     <div class="auth-side__brand">
-      <p class="auth-side__uni">Universidad de Tarapacá</p>
-      <p class="auth-side__dept">Depto. de Ingeniería en Computación e Informática</p>
+      <img class="auth-side__escudo" src="escudo-uta.png" alt="Escudo de la Universidad de Tarapacá" width="124" height="178" />
+      <div>
+        <p class="auth-side__uni">Universidad de Tarapacá</p>
+        <p class="auth-side__dept">Depto. de Ingeniería en Computación e Informática</p>
+      </div>
     </div>
-    <h1 class="auth-side__title">Sistema de Seguimiento<br />de Egresados</h1>
+    <div class="auth-side__titulo">
+      <h1 class="auth-side__title">Sistema de Seguimiento<br />de Egresados</h1>
+      <p class="auth-side__lema">Carrera de Ingeniería Civil en Computación e Informática</p>
+    </div>
   </aside>
 
   <section class="auth-panel">
     <div class="auth-panel__card">
+      <img class="auth-panel__logo" src="logo-icci.png" alt="Ingeniería en Computación e Informática" width="640" height="197" />
       <h2 class="auth-panel__title">Iniciar sesión</h2>
       <p class="auth-panel__subtitle">Ingresa con tus credenciales institucionales. Verás solo las funciones de tu rol.</p>
 
@@ -18,8 +25,8 @@
         }
 
         <div class="field">
-          <label for="usuario">Correo</label>
-          <input #usuario id="usuario" name="usuario" type="email" placeholder="ej: nombre&#64;uta.cl" autocomplete="username" />
+          <label for="usuario">Correo o RUT</label>
+          <input #usuario id="usuario" name="usuario" type="text" placeholder="nombre&#64;uta.cl o 12.345.678-9" autocomplete="username" (input)="formatearUsuario($event)" />
         </div>
 
         <div class="field">
@@ -36,7 +43,6 @@
         </div>
         <div class="auth-panel__actions">
           <button type="submit" class="btn btn--primary" [disabled]="ingresando()">{{ ingresando() ? 'Ingresando...' : 'Ingresar' }}</button>
-          <a routerLink="/registro" class="btn btn--secondary">Activar mi cuenta</a>
         </div>
       </form>
     </div>

@@ -93,3 +93,10 @@ form + .card {
   font-family: inherit;
   cursor: pointer;
 }
+
+.nota-cargo {
+  font-size: 0.78rem;
+  color: var(--p-muted);
+  margin: 0;
+  max-width: 60ch;
+}

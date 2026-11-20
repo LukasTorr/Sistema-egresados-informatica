@@ -6,7 +6,7 @@ import { UsuarioToken } from '../common/decorators/usuario-actual.decorator';
 import { normalizarRut } from '../common/validators/rut.validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { CrearEgresadoDto } from './dto/crear-egresado.dto';
-import { ErrorFilaDto, ResultadoCargaDto } from './dto/resultado-carga.dto';
+import { AccesoNoEnviadoDto, ErrorFilaDto, ResultadoCargaDto } from './dto/resultado-carga.dto';
 import { EgresadosService } from './egresados.service';
 
 export const COLUMNAS_CSV = [
@@ -77,6 +77,9 @@ export class CargaMasivaService {
     const rutsEnArchivo = new Map<string, number>();
     const correosEnArchivo = new Map<string, number>();
     let insertados = 0;
+    let cuentasCreadas = 0;
+    let correosEnviados = 0;
+    const accesosNoEnviados: AccesoNoEnviadoDto[] = [];
 
     for (const [i, fila] of filas.entries()) {
       const numeroFila = i + 2;
@@ -109,10 +112,11 @@ export class CargaMasivaService {
       }
 
       if (!simulacion) {
+        let acceso;
         try {
-          await this.prisma.$transaction((tx) =>
+          ({ acceso } = await this.prisma.$transaction((tx) =>
             this.egresadosService.crearEnTransaccion(tx, instancia, autor),
-          );
+          ));
         } catch (e) {
           errores.push({
             fila: numeroFila,
@@ -120,6 +124,12 @@ export class CargaMasivaService {
             errores: [`No se pudo guardar: ${(e as Error).message.split('\n').pop()}`],
           });
           continue;
+        }
+        if (acceso) {
+          cuentasCreadas++;
+          const { correo_enviado } = await this.egresadosService.enviarAcceso(acceso);
+          if (correo_enviado) correosEnviados++;
+          else accesosNoEnviados.push({ fila: numeroFila, rut: instancia.rut, correo: acceso.correo });
         }
       }
       insertados++;
@@ -131,6 +141,9 @@ export class CargaMasivaService {
       insertados,
       con_errores: errores.length,
       errores,
+      cuentas_creadas: cuentasCreadas,
+      correos_enviados: correosEnviados,
+      accesos_no_enviados: accesosNoEnviados,
     };
   }
 

@@ -1,0 +1,249 @@
+<p class="volver"><a routerLink="..">← Volver a actividades</a></p>
+
+@if (mensajeOk()) {
+  <div class="alert alert--ok" role="status">{{ mensajeOk() }}</div>
+}
+@if (error()) {
+  <div class="alert alert--error" role="alert">{{ error() }}</div>
+}
+
+@if (actividad(); as a) {
+  <header class="head head--fila">
+    <div>
+      <h1 class="head__title">{{ a.nombre }}</h1>
+      <p class="head__subtitle">
+        {{ etiquetaTipo(a.tipo) }} · {{ fechaHora(a.fecha_inicio) }}
+        @if (a.lugar) { · {{ a.lugar }} }
+        · {{ a.cupo ? 'Cupo ' + a.cupo : 'Sin límite de cupo' }}
+      </p>
+    </div>
+    @if (confirmandoEliminar()) {
+      <div class="acciones">
+        <button type="button" class="btn btn--outline" (click)="confirmandoEliminar.set(false)">Cancelar</button>
+        <button type="button" class="btn btn--danger" (click)="eliminarActividad()">Sí, eliminar actividad</button>
+      </div>
+    } @else {
+      <button type="button" class="btn btn--outline" (click)="confirmandoEliminar.set(true)">Eliminar</button>
+    }
+  </header>
+
+  <section class="card">
+    <h2 class="card__title">Objetivo</h2>
+    <p class="texto">{{ a.objetivo }}</p>
+    @if (a.descripcion) {
+      <p class="texto-suave">{{ a.descripcion }}</p>
+    }
+  </section>
+
+  <!-- Asistencia -->
+  <section class="card">
+    <h2 class="card__title">Asistencia</h2>
+    <div class="metricas">
+      <div class="metrica">
+        <p class="metrica__label">Inscritos</p>
+        <p class="metrica__valor">{{ inscritos() }}</p>
+      </div>
+      <div class="metrica">
+        <p class="metrica__label">Asistieron</p>
+        <p class="metrica__valor">{{ asistentes() }}</p>
+      </div>
+      <div class="metrica">
+        <p class="metrica__label">% de asistencia</p>
+        <p class="metrica__valor">{{ porcentaje() }}%</p>
+      </div>
+    </div>
+
+    <div class="codigo">
+      <div>
+        <p class="metrica__label">Código de asistencia</p>
+        <p class="codigo__valor">{{ a.codigo_asistencia ?? '—' }}</p>
+      </div>
+      <p class="texto-suave codigo__texto">
+        Muéstralo durante la actividad (por ejemplo, proyectado en pantalla). Cada egresado lo ingresa en
+        <strong>Actividades</strong> desde su cuenta y su asistencia queda registrada automáticamente. Sirve desde
+        una hora antes del inicio hasta el término.
+      </p>
+      <button type="button" class="btn-tabla" (click)="regenerarCodigo()">Generar otro código</button>
+    </div>
+
+    <form class="fila-rut" [formGroup]="formAsistencia" (ngSubmit)="registrarAsistencia()" novalidate>
+      <div class="field" [class.field--error]="formAsistencia.controls.rut.touched && formAsistencia.controls.rut.invalid">
+        <label for="rut">O registrar asistencia por RUT</label>
+        <input id="rut" type="text" formControlName="rut" placeholder="12.345.678-9" (input)="onRutInput($event)" />
+      </div>
+      <button type="submit" class="btn btn--primary">Marcar asistencia</button>
+      <button type="button" class="btn btn--outline" (click)="descargarLista()" [disabled]="!a.asistencias.length">
+        Descargar lista (CSV)
+      </button>
+    </form>
+
+    <div class="tabla-wrap">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>Egresado</th>
+            <th>RUT</th>
+            <th>Egreso</th>
+            <th>Estado</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of a.asistencias; track r.id_asistencia) {
+            <tr>
+              <td>{{ nombre(r.egresado) }}</td>
+              <td>{{ r.egresado.rut }}</td>
+              <td>{{ r.egresado.anio_egreso ?? '—' }}</td>
+              <td>
+                @if (r.asistio) {
+                  <span class="estado">Asistió</span>
+                } @else {
+                  <span class="estado estado--pendiente">Inscrito</span>
+                }
+              </td>
+              <td class="tabla__accion">
+                <button type="button" class="btn-tabla" (click)="alternarAsistencia(r)">
+                  {{ r.asistio ? 'Marcar ausente' : 'Marcar presente' }}
+                </button>
+                <button type="button" class="btn-tabla btn-tabla--peligro" (click)="quitar(r)">Quitar</button>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="5" class="tabla__vacia">Aún no hay inscritos ni asistentes.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Encuestas -->
+  <section class="card">
+    <div class="head--fila">
+      <h2 class="card__title">Encuestas de la actividad</h2>
+      <a class="btn-tabla" routerLink="../../encuestas" [queryParams]="{ actividad: a.id_actividad }">+ Crear encuesta</a>
+    </div>
+    @if (a.encuestas.length) {
+      <ul class="lista-simple">
+        @for (e of a.encuestas; track e.id_encuesta) {
+          <li>
+            <a [routerLink]="['../../encuestas', e.id_encuesta]">{{ e.titulo }}</a>
+            <span class="estado estado--info">{{ e.modalidad === 'FORMS' ? 'Google Forms' : 'Plataforma' }}</span>
+            @if (!e.activa) { <span class="estado estado--off">Cerrada</span> }
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="texto-suave">Esta actividad no tiene encuestas asociadas.</p>
+    }
+  </section>
+
+  <!-- Informe de cierre -->
+  <form [formGroup]="formInforme" (ngSubmit)="guardarInforme()" novalidate>
+    <section class="card">
+      <div class="head--fila">
+        <h2 class="card__title">Informe de cierre</h2>
+        <div class="acciones">
+          @if (a.informe_cierre) {
+            <span class="texto-suave">Actualizado {{ fechaHora(a.informe_cierre.fecha_actualizacion) }}</span>
+          }
+          <a class="btn-tabla" routerLink="informe">Ver informe consolidado</a>
+        </div>
+      </div>
+      <p class="texto-suave">
+        Incluye el nombre de la actividad, su objetivo, el flujo y la asistencia ({{ asistentes() }} de {{ inscritos() }}
+        inscritos, {{ porcentaje() }}%). La asistencia y los resultados de las encuestas se toman automáticamente;
+        el informe consolidado se puede imprimir o guardar como PDF.
+      </p>
+
+      <div class="field" [class.field--error]="formInforme.controls.objetivo.touched && formInforme.controls.objetivo.invalid">
+        <label for="inf-objetivo">Objetivo de la actividad *</label>
+        <textarea id="inf-objetivo" rows="2" formControlName="objetivo"></textarea>
+      </div>
+      <div class="field" [class.field--error]="formInforme.controls.flujo.touched && formInforme.controls.flujo.invalid">
+        <label for="inf-flujo">Flujo de la actividad *</label>
+        <textarea id="inf-flujo" rows="5" formControlName="flujo" placeholder="Etapas y desarrollo: bienvenida, exposiciones, dinámica, cierre…"></textarea>
+        @if (formInforme.controls.flujo.touched && formInforme.controls.flujo.invalid) {
+          <span class="field__hint field__hint--error">Campo obligatorio</span>
+        }
+      </div>
+      <div class="row row--2">
+        <div class="field">
+          <label for="inf-resultados">Resultados</label>
+          <textarea id="inf-resultados" rows="3" formControlName="resultados"></textarea>
+        </div>
+        <div class="field">
+          <label for="inf-observaciones">Observaciones</label>
+          <textarea id="inf-observaciones" rows="3" formControlName="observaciones"></textarea>
+        </div>
+      </div>
+      <div class="acciones">
+        <button type="submit" class="btn btn--primary" [disabled]="guardandoInforme()">
+          {{ guardandoInforme() ? 'Guardando…' : a.informe_cierre ? 'Actualizar informe' : 'Guardar informe' }}
+        </button>
+      </div>
+    </section>
+  </form>
+
+  <!-- Archivos del informe -->
+  <section class="card">
+    <h2 class="card__title">PDF del informe y evidencias</h2>
+    @if (!a.informe_cierre) {
+      <p class="texto-suave">Guarda primero el informe de cierre para poder adjuntar archivos.</p>
+    } @else {
+      <form class="row row--3" [formGroup]="formArchivo" (ngSubmit)="subirArchivo(archivoInput)" novalidate>
+        <div class="field">
+          <label for="tipo-archivo">Tipo</label>
+          <select id="tipo-archivo" formControlName="tipo">
+            <option value="INFORME">Informe (PDF)</option>
+            <option value="EVIDENCIA">Evidencia (PDF o imagen)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="desc-archivo">Descripción</label>
+          <input id="desc-archivo" type="text" formControlName="descripcion" maxlength="255" placeholder="Ej: lista de asistencia firmada" />
+        </div>
+        <div class="field">
+          <label for="archivo">Archivo (máx. 10 MB)</label>
+          <input #archivoInput id="archivo" type="file" accept=".pdf,image/png,image/jpeg,image/webp" (change)="elegirArchivo($event)" />
+        </div>
+        <div class="acciones fila-completa">
+          <button type="submit" class="btn btn--primary" [disabled]="subiendo() || !archivoElegido()">
+            {{ subiendo() ? 'Subiendo…' : 'Subir archivo' }}
+          </button>
+        </div>
+      </form>
+
+      <div class="tabla-wrap">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th>Archivo</th>
+              <th>Tipo</th>
+              <th>Descripción</th>
+              <th>Tamaño</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of a.informe_cierre.archivos; track f.id_archivo) {
+              <tr>
+                <td>{{ f.nombre_original }}</td>
+                <td>{{ f.tipo === 'INFORME' ? 'Informe' : 'Evidencia' }}</td>
+                <td>{{ f.descripcion ?? '—' }}</td>
+                <td>{{ tamano(f.tamano) }}</td>
+                <td class="tabla__accion">
+                  <button type="button" class="btn-tabla" (click)="verArchivo(f)">Ver</button>
+                  <button type="button" class="btn-tabla btn-tabla--peligro" (click)="eliminarArchivo(f)">Eliminar</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="tabla__vacia">Sin archivos adjuntos.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+} @else if (!error()) {
+  <p>Cargando actividad…</p>
+}

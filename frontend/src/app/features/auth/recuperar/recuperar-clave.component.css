@@ -1,0 +1,379 @@
+.auth-screen {
+  color-scheme: light;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+@media (max-width: 860px) {
+  .auth-screen {
+    grid-template-columns: 1fr;
+  }
+}
+
+.auth-side {
+  background: #14223b;
+  color: #fff;
+  padding: 48px 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  /* Franja dorada: el mismo borde que rodea el escudo de la UTA. */
+  border-right: 6px solid #eaa617;
+}
+
+@media (max-width: 860px) {
+  .auth-side {
+    min-height: 0;
+    padding: 28px 24px 32px;
+    gap: 28px;
+    border-right: none;
+    border-bottom: 6px solid #eaa617;
+  }
+}
+
+.auth-side__brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.auth-side__escudo {
+  height: 76px;
+  width: auto;
+  flex-shrink: 0;
+}
+
+.auth-side__uni {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+.auth-side__dept {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: #aab4c8;
+  margin: 4px 0 0;
+  max-width: 30ch;
+}
+
+/* Nombre del sistema en serif, como en la papelería institucional. */
+.auth-side__titulo {
+  max-width: 420px;
+}
+
+.auth-side__titulo::before {
+  content: '';
+  display: block;
+  width: 56px;
+  height: 3px;
+  background: #eaa617;
+  margin-bottom: 22px;
+}
+
+.auth-side__title {
+  font-family: var(--font-formal);
+  font-size: clamp(1.9rem, 2.9vw, 2.6rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.auth-side__lema {
+  margin: 14px 0 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: #c3cbdb;
+}
+
+@media (max-width: 860px) {
+  .auth-side__escudo {
+    height: 56px;
+  }
+}
+
+.auth-panel {
+  background: #f3f5f8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.auth-panel__card {
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px -24px rgba(20, 34, 59, 0.35);
+  padding: 36px;
+}
+
+.auth-panel__card--wide {
+  max-width: 480px;
+}
+
+.auth-panel__title {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #14223b;
+}
+
+.auth-panel__subtitle {
+  font-size: 0.88rem;
+  color: #5b6577;
+  margin: 8px 0 22px;
+  line-height: 1.45;
+}
+
+.auth-panel__footnote {
+  text-align: center;
+  margin-top: 20px;
+  font-size: 0.85rem;
+  color: #5b6577;
+}
+
+.auth-panel__footnote a {
+  color: #2d5586;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-panel__footnote a:hover {
+  text-decoration: underline;
+}
+
+.alert {
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 16px;
+}
+
+.alert--error {
+  background: #fdecea;
+  border: 1px solid #c0392b;
+  color: #c0392b;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #14223b;
+}
+
+.field input {
+  height: 46px;
+  padding: 0 14px;
+  border: 1.5px solid #d7dbe3;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  color: #14223b;
+}
+
+.field--error input {
+  border-color: #c0392b;
+}
+
+.field__hint {
+  font-size: 0.78rem;
+  color: #c0392b;
+}
+
+.field__hint--info {
+  color: #5b6577;
+}
+
+.btn {
+  height: 48px;
+  border-radius: 8px;
+  border: none;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.btn--primary {
+  background: #2d5586;
+  color: #fff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* Logo del departamento sobre el formulario. */
+.auth-panel__logo {
+  display: block;
+  height: 44px;
+  width: auto;
+  margin: 0 0 26px;
+}
+
+.auth-panel__title {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.field input:focus {
+  outline: none;
+  border-color: #2d5586;
+  box-shadow: 0 0 0 3px rgba(45, 85, 134, 0.18);
+}
+
+.btn:focus-visible,
+.field__link:focus-visible,
+.auth-panel__footnote a:focus-visible {
+  outline: 3px solid #eaa617;
+  outline-offset: 2px;
+}
+
+/* Las dos columnas de contraseña no se salen de la tarjeta. */
+.field-row > .field {
+  min-width: 0;
+}
+
+.field input {
+  width: 100%;
+}
+
+/* ---- Foto de fondo continua y tamaños que escalan con la pantalla ---- */
+
+.auth-screen {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  background:
+    linear-gradient(90deg, rgba(20, 34, 59, 0.94) 0%, rgba(20, 34, 59, 0.86) 38%, rgba(20, 34, 59, 0.45) 62%, rgba(20, 34, 59, 0.3) 100%),
+    #14223b url('/fondo-login.jpg') center / cover no-repeat;
+}
+
+/* Sin corte: el velo va en la pantalla completa, no en el panel izquierdo. */
+.auth-side {
+  background: none;
+  border: none;
+  padding: clamp(28px, 4.5vw, 96px);
+  gap: clamp(28px, 4vw, 64px);
+}
+
+.auth-side__brand {
+  gap: clamp(14px, 1.2vw, 24px);
+}
+
+.auth-side__escudo {
+  height: clamp(58px, 5.2vw, 112px);
+}
+
+.auth-side__uni {
+  font-size: clamp(1rem, 1.15vw, 1.6rem);
+}
+
+.auth-side__dept {
+  font-size: clamp(0.82rem, 0.9vw, 1.2rem);
+}
+
+.auth-side__titulo {
+  max-width: none;
+}
+
+.auth-side__titulo::before {
+  width: clamp(48px, 4vw, 88px);
+  height: clamp(3px, 0.25vw, 5px);
+  margin-bottom: clamp(18px, 1.6vw, 32px);
+}
+
+.auth-side__title {
+  font-size: clamp(2rem, 3.4vw, 4.6rem);
+}
+
+.auth-side__lema {
+  font-size: clamp(0.92rem, 1vw, 1.35rem);
+  margin-top: clamp(12px, 1vw, 20px);
+}
+
+.auth-panel {
+  background: none;
+  padding: clamp(24px, 3vw, 64px) clamp(16px, 3vw, 64px);
+}
+
+.auth-panel__card {
+  max-width: 440px;
+  padding: 36px;
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.55);
+}
+
+/* Pantallas grandes (monitores 2K/4K o con poco zoom): el formulario crece en proporción. */
+@media (min-width: 1700px) {
+  .auth-panel__card {
+    zoom: 1.15;
+  }
+}
+
+@media (min-width: 2200px) {
+  .auth-panel__card {
+    zoom: 1.4;
+  }
+}
+
+/* Tablet y celular: una columna; el velo se oscurece arriba, donde va el texto. */
+@media (max-width: 860px) {
+  .auth-screen {
+    grid-template-columns: 1fr;
+    background:
+      linear-gradient(180deg, rgba(20, 34, 59, 0.92) 0%, rgba(20, 34, 59, 0.75) 45%, rgba(20, 34, 59, 0.45) 100%),
+      #14223b url('/fondo-login.jpg') 40% center / cover no-repeat;
+  }
+
+  .auth-side {
+    padding: 28px 24px 8px;
+    border: none;
+  }
+
+  .auth-panel {
+    align-items: flex-start;
+    padding: 20px 16px 32px;
+  }
+
+  .auth-panel__card {
+    max-width: 480px;
+  }
+}
+
+@media (max-width: 420px) {
+  .auth-panel__card {
+    padding: 24px 20px;
+  }
+
+  .auth-panel__actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+.auth-panel__card--wide {
+  max-width: 500px;
+}

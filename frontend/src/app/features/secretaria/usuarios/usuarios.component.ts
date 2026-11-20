@@ -14,12 +14,10 @@ interface Cuenta {
   funcionario: { nombres: string; apellido_paterno: string; apellido_materno: string | null; cargo: string } | null;
 }
 
+// El cliente definió dos actores del personal: Secretaría y Jefatura de Carrera.
 const CARGOS: Record<string, string> = {
   SECRETARIA: 'Secretaría',
-  JEFE_CARRERA: 'Jefatura de carrera',
-  COORDINADOR: 'Coordinación',
-  DOCENTE: 'Docente',
-  OTRO: 'Otro',
+  JEFE_CARRERA: 'Jefatura de Carrera',
 };
 
 @Component({
@@ -47,7 +45,6 @@ export class UsuariosComponent {
     apellido_materno: [''],
     correo: ['', [Validators.required, Validators.email]],
     cargo: ['SECRETARIA', Validators.required],
-    esAdministrador: [false],
     contrasena: ['', [Validators.required, Validators.minLength(8)]],
   });
 
@@ -66,7 +63,8 @@ export class UsuariosComponent {
   }
 
   cargo(c: Cuenta): string {
-    return c.funcionario ? CARGOS[c.funcionario.cargo] ?? c.funcionario.cargo : '—';
+    if (!c.funcionario) return c.rol === 'ADMINISTRADOR' ? 'Jefatura de Carrera' : '—';
+    return CARGOS[c.funcionario.cargo] ?? c.funcionario.cargo;
   }
 
   esPropia(c: Cuenta): boolean {
@@ -81,20 +79,18 @@ export class UsuariosComponent {
       return;
     }
 
-    const { esAdministrador, apellido_materno, ...datos } = this.form.getRawValue();
+    const { apellido_materno, ...datos } = this.form.getRawValue();
     this.enviando.set(true);
     this.http
       .post<Cuenta>(`${API_URL}/usuarios/funcionarios`, {
         ...datos,
         apellido_materno: apellido_materno || undefined,
-        rol: esAdministrador ? 'ADMINISTRADOR' : 'FUNCIONARIO',
-        rol_funcionario: esAdministrador ? 'ADMINISTRADOR' : 'GESTOR',
       })
       .subscribe({
         next: (c) => {
           this.enviando.set(false);
           this.intentoFallido.set(false);
-          this.form.reset();
+          this.form.reset({ cargo: 'SECRETARIA' });
           this.mensajeOk.set(
             `Cuenta creada para ${c.correo}. Deberá cambiar la contraseña inicial la primera vez que entre.`,
           );
@@ -118,8 +114,9 @@ export class UsuariosComponent {
 
   // Solo se listan cuentas del personal; los egresados se gestionan desde el directorio.
   private cargar(): void {
-    this.http
-      .get<Cuenta[]>(`${API_URL}/usuarios`)
-      .subscribe((lista) => this.cuentas.set(lista.filter((c) => c.rol !== 'EGRESADO')));
+    this.http.get<Cuenta[]>(`${API_URL}/usuarios`).subscribe({
+      next: (lista) => this.cuentas.set(lista.filter((c) => c.rol !== 'EGRESADO')),
+      error: (err) => this.error.set(mensajeError(err, 'No se pudieron cargar las cuentas del personal.')),
+    });
   }
 }

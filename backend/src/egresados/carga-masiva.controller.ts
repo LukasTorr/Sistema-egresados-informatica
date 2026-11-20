@@ -13,21 +13,20 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiConsumes,
-  ApiOkResponse,
+  ApiCreatedResponse,
   ApiOperation,
   ApiProduces,
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { RolCuenta } from '@prisma/client';
-import { Roles } from '../common/decorators/roles.decorator';
+import { SoloPersonal } from '../common/decorators/roles.decorator';
 import { UsuarioActual, UsuarioToken } from '../common/decorators/usuario-actual.decorator';
 import { CargaMasivaService, COLUMNAS_CSV } from './carga-masiva.service';
 import { ResultadoCargaDto } from './dto/resultado-carga.dto';
 
 @ApiTags('HU-03 · Carga masiva de egresados')
 @ApiBearerAuth()
-@Roles(RolCuenta.ADMINISTRADOR, RolCuenta.FUNCIONARIO)
+@SoloPersonal()
 @Controller('egresados/carga-masiva')
 export class CargaMasivaController {
   constructor(private readonly cargaMasivaService: CargaMasivaService) {}
@@ -64,9 +63,10 @@ export class CargaMasivaController {
     summary: 'Cargar egresados desde un CSV',
     description:
       'Las filas válidas se guardan; las filas con errores se devuelven en "errores" con su número de fila ' +
-      'y el detalle, para que el administrador las corrija y vuelva a subirlas.',
+      'y el detalle, para que el administrador las corrija y vuelva a subirlas. A cada egresado con correo se le ' +
+      'crea la cuenta con una contraseña temporal aleatoria y se le envía por correo.',
   })
-  @ApiOkResponse({ type: ResultadoCargaDto })
+  @ApiCreatedResponse({ type: ResultadoCargaDto })
   cargar(
     @UploadedFile() archivo: Express.Multer.File,
     @UsuarioActual() usuario: UsuarioToken,

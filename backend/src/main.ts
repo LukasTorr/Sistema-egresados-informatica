@@ -1,26 +1,36 @@
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { Logger, ValidationPipe } from '@nestjs/common';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { PrismaExcepcionFilter } from './common/filtros/prisma-excepcion.filter';
+import { fabricaErroresValidacion } from './common/validacion';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.setGlobalPrefix('api');
-  app.enableCors();
+  // CORS_ORIGEN permite restringir el acceso al dominio del frontend en producción
+  // (separados por coma). Sin definir, se acepta cualquier origen, como en desarrollo.
+  const origenes = process.env.CORS_ORIGEN?.split(',').map((o) => o.trim()).filter(Boolean);
+  app.enableCors(origenes?.length ? { origin: origenes } : undefined);
+  app.enableShutdownHooks();
+  app.useGlobalFilters(new PrismaExcepcionFilter(app.get(HttpAdapterHost).httpAdapter));
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      exceptionFactory: fabricaErroresValidacion,
     }),
   );
 
   const config = new DocumentBuilder()
     .setTitle('Sistema de Seguimiento de Egresados ICCI')
     .setDescription(
-      'API del Sprint 1: inicio de sesión por rol (HU-13), registro (HU-01), consulta y ' +
-        'actualización (HU-02), carga masiva (HU-03) y comunicaciones (HU-04).\n\n' +
+      'Inicio de sesión por rol (HU-13), registro (HU-01), consulta y actualización (HU-02), ' +
+        'carga masiva (HU-03), comunicaciones (HU-04), ofertas laborales (HU-05, HU-06), actividades con cupo ' +
+        '(HU-07), asistencia automática con código (HU-08), encuestas a los asistentes (HU-09) e informes de ' +
+        'cierre (HU-10).\n\n' +
         'Para probar los endpoints protegidos: usa POST /api/auth/login, copia el ' +
         '`access_token` y pégalo en el botón **Authorize**.',
     )
@@ -34,7 +44,8 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
-  console.log(`API escuchando en http://localhost:${port}/api`);
-  console.log(`Swagger disponible en http://localhost:${port}/docs`);
+  const logger = new Logger('Bootstrap');
+  logger.log(`API escuchando en http://localhost:${port}/api`);
+  logger.log(`Swagger disponible en http://localhost:${port}/docs`);
 }
-bootstrap();
+void bootstrap();

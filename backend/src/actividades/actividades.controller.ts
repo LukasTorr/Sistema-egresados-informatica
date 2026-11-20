@@ -1,0 +1,214 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseBoolPipe,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { RolCuenta } from '@prisma/client';
+import type { Response } from 'express';
+import { Roles, SoloPersonal } from '../common/decorators/roles.decorator';
+import { UsuarioActual, UsuarioToken } from '../common/decorators/usuario-actual.decorator';
+import { ActividadesService } from './actividades.service';
+import {
+  ActualizarActividadDto,
+  AsistenciaConCodigoDto,
+  CrearActividadDto,
+  InformeCierreDto,
+  MarcarAsistenciaDto,
+  RegistrarAsistenciaDto,
+  SubirArchivoInformeDto,
+} from './dto/actividad.dto';
+
+@ApiTags('Actividades, asistencia e informes de cierre')
+@ApiBearerAuth()
+@Controller('actividades')
+export class ActividadesController {
+  constructor(private readonly actividadesService: ActividadesService) {}
+
+  // ---- rutas fijas antes de ':id' ----
+
+  @Get('informes')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Listar los informes de cierre' })
+  listarInformes() {
+    return this.actividadesService.listarInformes();
+  }
+
+  @Get('informes/archivos/:id_archivo')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Descargar el PDF del informe o una evidencia' })
+  async descargarArchivo(@Param('id_archivo', ParseIntPipe) id_archivo: number, @Res() res: Response) {
+    const { archivo, contenido } = await this.actividadesService.leerArchivo(id_archivo);
+    res.setHeader('Content-Type', archivo.mime);
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename*=UTF-8''${encodeURIComponent(archivo.nombre_original)}`,
+    );
+    res.send(contenido);
+  }
+
+  @Delete('informes/archivos/:id_archivo')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Eliminar un archivo del informe' })
+  eliminarArchivo(@Param('id_archivo', ParseIntPipe) id_archivo: number) {
+    return this.actividadesService.eliminarArchivo(id_archivo);
+  }
+
+  @Post('asistencia-codigo')
+  @Roles(RolCuenta.EGRESADO)
+  @ApiOperation({
+    summary: 'El egresado registra su asistencia con el código de la actividad (HU-08)',
+    description: 'Válido desde una hora antes del inicio hasta el término de la actividad.',
+  })
+  asistenciaConCodigo(@Body() dto: AsistenciaConCodigoDto, @UsuarioActual() usuario: UsuarioToken) {
+    return this.actividadesService.registrarAsistenciaConCodigo(dto.codigo, usuario);
+  }
+
+  // ---- actividades ----
+
+  @Post()
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Crear actividad (nombre, objetivo, tipo, fecha y lugar)' })
+  crear(@Body() dto: CrearActividadDto, @UsuarioActual() usuario: UsuarioToken) {
+    return this.actividadesService.crear(dto, usuario);
+  }
+
+  @Get()
+  @ApiQuery({ name: 'proximas', required: false, type: Boolean })
+  @ApiOperation({
+    summary: 'Listar actividades',
+    description: 'Para un egresado indica si está inscrito y si asistió; para el personal, inscritos y asistentes.',
+  })
+  listar(
+    @UsuarioActual() usuario: UsuarioToken,
+    @Query('proximas', new ParseBoolPipe({ optional: true })) proximas = false,
+  ) {
+    return this.actividadesService.listar(usuario, proximas);
+  }
+
+  @Get(':id')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Detalle con asistencia, encuestas e informe de cierre' })
+  obtener(@Param('id', ParseIntPipe) id: number) {
+    return this.actividadesService.obtener(id);
+  }
+
+  @Patch(':id')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Modificar actividad' })
+  actualizar(@Param('id', ParseIntPipe) id: number, @Body() dto: ActualizarActividadDto) {
+    return this.actividadesService.actualizar(id, dto);
+  }
+
+  @Delete(':id')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Eliminar actividad (también su asistencia e informe)' })
+  eliminar(@Param('id', ParseIntPipe) id: number) {
+    return this.actividadesService.eliminar(id);
+  }
+
+  // ---- inscripción del egresado ----
+
+  @Post(':id/inscripcion')
+  @Roles(RolCuenta.EGRESADO)
+  @ApiOperation({ summary: 'El egresado se inscribe en la actividad' })
+  inscribirse(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioToken) {
+    return this.actividadesService.inscribirse(id, usuario);
+  }
+
+  @Delete(':id/inscripcion')
+  @Roles(RolCuenta.EGRESADO)
+  @ApiOperation({ summary: 'El egresado cancela su inscripción' })
+  cancelarInscripcion(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioToken) {
+    return this.actividadesService.cancelarInscripcion(id, usuario);
+  }
+
+  // ---- asistencia (personal) ----
+
+  @Post(':id/codigo-asistencia')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Generar un nuevo código de asistencia (invalida el anterior)' })
+  regenerarCodigo(@Param('id', ParseIntPipe) id: number) {
+    return this.actividadesService.regenerarCodigo(id);
+  }
+
+  @Post(':id/asistencias')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Registrar asistencia de un egresado por RUT (lo inscribe si no lo estaba)' })
+  registrarAsistencia(@Param('id', ParseIntPipe) id: number, @Body() dto: RegistrarAsistenciaDto) {
+    return this.actividadesService.registrarAsistencia(id, dto);
+  }
+
+  @Patch(':id/asistencias/:id_egresado')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Marcar si un inscrito asistió o no' })
+  marcarAsistencia(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('id_egresado', ParseIntPipe) id_egresado: number,
+    @Body() dto: MarcarAsistenciaDto,
+  ) {
+    return this.actividadesService.marcarAsistencia(id, id_egresado, dto.asistio);
+  }
+
+  @Delete(':id/asistencias/:id_egresado')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Quitar a un egresado de la actividad' })
+  quitarAsistencia(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('id_egresado', ParseIntPipe) id_egresado: number,
+  ) {
+    return this.actividadesService.quitarAsistencia(id, id_egresado);
+  }
+
+  // ---- informe de cierre ----
+
+  @Put(':id/informe')
+  @SoloPersonal()
+  @ApiOperation({
+    summary: 'Crear o actualizar el informe de cierre',
+    description: 'Incluye objetivo, flujo, resultados y observaciones. La asistencia se calcula sola.',
+  })
+  guardarInforme(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: InformeCierreDto,
+    @UsuarioActual() usuario: UsuarioToken,
+  ) {
+    return this.actividadesService.guardarInforme(id, dto, usuario);
+  }
+
+  @Post(':id/informe/archivos')
+  @SoloPersonal()
+  @UseInterceptors(FileInterceptor('archivo', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['archivo', 'tipo'],
+      properties: {
+        archivo: { type: 'string', format: 'binary', description: 'PDF o imagen (máx. 10 MB)' },
+        tipo: { type: 'string', enum: ['INFORME', 'EVIDENCIA'] },
+        descripcion: { type: 'string' },
+      },
+    },
+  })
+  @ApiOperation({ summary: 'Subir el PDF del informe o una evidencia' })
+  subirArchivo(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() archivo: Express.Multer.File,
+    @Body() dto: SubirArchivoInformeDto,
+  ) {
+    return this.actividadesService.subirArchivo(id, archivo, dto);
+  }
+}

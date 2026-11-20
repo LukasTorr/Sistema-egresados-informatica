@@ -1,9 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { EstadoLaboral, RangoSueldo } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-
-const recortar = ({ value }) => (typeof value === 'string' ? value.trim() : value);
+import { Recortar } from '../../common/transformadores';
 
 export class SituacionLaboralDto {
   @ApiProperty({ enum: EstadoLaboral, example: EstadoLaboral.EMPLEADO })
@@ -14,14 +12,14 @@ export class SituacionLaboralDto {
 
   @ApiPropertyOptional({ example: 'Empresa SpA' })
   @IsOptional()
-  @Transform(recortar)
+  @Recortar()
   @IsString()
   @MaxLength(150)
   empresa?: string;
 
   @ApiPropertyOptional({ example: 'Desarrollador Backend' })
   @IsOptional()
-  @Transform(recortar)
+  @Recortar()
   @IsString()
   @MaxLength(120)
   cargo?: string;

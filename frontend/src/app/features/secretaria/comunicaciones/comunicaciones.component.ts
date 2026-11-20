@@ -1,14 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 
 import { API_URL, mensajeError } from '../../../core/api';
+import { fechaCorta } from '../../../core/formato';
+import { CatalogosService, Especialidad } from '../../../core/services/catalogos.service';
 import { NotificacionesService } from '../../../core/services/notificaciones.service';
-
-interface Especialidad {
-  id_especialidad: number;
-  nombre: string;
-}
 
 interface Comunicacion {
   id_comunicacion: number;
@@ -17,7 +14,16 @@ interface Comunicacion {
   fecha_publicacion: string;
   total_destinatarios: number;
   especialidad: Especialidad | null;
-  anio_egreso: number | null;
+  anio_egreso_desde: number | null;
+  anio_egreso_hasta: number | null;
+  canal: 'PORTAL' | 'CORREO' | 'PORTAL_Y_CORREO';
+  correos_enviados: number;
+}
+
+function rangoValido(group: AbstractControl): ValidationErrors | null {
+  const desde = Number(group.get('anio_egreso_desde')?.value) || 0;
+  const hasta = Number(group.get('anio_egreso_hasta')?.value) || 0;
+  return desde && hasta && desde > hasta ? { rangoInvalido: true } : null;
 }
 
 @Component({
@@ -32,22 +38,30 @@ export class ComunicacionesComponent {
   private readonly http = inject(HttpClient);
   private readonly notificaciones = inject(NotificacionesService);
 
-  readonly especialidades = signal<Especialidad[]>([]);
+  readonly especialidades = inject(CatalogosService).especialidades;
   readonly publicadas = signal<Comunicacion[]>([]);
   readonly enviando = signal(false);
   readonly intentoFallido = signal(false);
   readonly mensajeOk = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly correoHabilitado = signal(false);
 
-  readonly form = this.fb.nonNullable.group({
-    titulo: ['', [Validators.required, Validators.maxLength(150)]],
-    contenido: ['', Validators.required],
-    id_especialidad: [''],
-    anio_egreso: [''],
-  });
+  readonly form = this.fb.nonNullable.group(
+    {
+      titulo: ['', [Validators.required, Validators.maxLength(150)]],
+      contenido: ['', Validators.required],
+      id_especialidad: [''],
+      anio_egreso_desde: [''],
+      anio_egreso_hasta: [''],
+      canal: ['PORTAL'],
+    },
+    { validators: rangoValido },
+  );
 
   constructor() {
-    this.http.get<Especialidad[]>(`${API_URL}/especialidades`).subscribe((e) => this.especialidades.set(e));
+    this.http
+      .get<{ correo_habilitado: boolean }>(`${API_URL}/comunicaciones/canales`)
+      .subscribe((c) => this.correoHabilitado.set(c.correo_habilitado));
     this.cargarPublicadas();
   }
 
@@ -57,13 +71,18 @@ export class ComunicacionesComponent {
   }
 
   destinatarios(c: Comunicacion): string {
-    const filtros = [c.especialidad?.nombre, c.anio_egreso ? `egreso ${c.anio_egreso}` : null].filter(Boolean);
+    const filtros = [c.especialidad?.nombre, this.rango(c.anio_egreso_desde, c.anio_egreso_hasta)].filter(Boolean);
     return filtros.length ? filtros.join(' · ') : 'Todos los egresados';
   }
 
-  fecha(iso: string): string {
-    return new Date(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' });
+  rango(desde: number | null, hasta: number | null): string | null {
+    if (desde && hasta) return desde === hasta ? `egreso ${desde}` : `egreso ${desde}–${hasta}`;
+    if (desde) return `egreso desde ${desde}`;
+    if (hasta) return `egreso hasta ${hasta}`;
+    return null;
   }
+
+  readonly fecha = fechaCorta;
 
   publicar(): void {
     this.mensajeOk.set(null);
@@ -80,14 +99,17 @@ export class ComunicacionesComponent {
         titulo: v.titulo,
         contenido: v.contenido,
         id_especialidad: v.id_especialidad ? Number(v.id_especialidad) : undefined,
-        anio_egreso: v.anio_egreso ? Number(v.anio_egreso) : undefined,
+        anio_egreso_desde: v.anio_egreso_desde ? Number(v.anio_egreso_desde) : undefined,
+        anio_egreso_hasta: v.anio_egreso_hasta ? Number(v.anio_egreso_hasta) : undefined,
+        canal: v.canal,
       })
       .subscribe({
         next: (c) => {
           this.enviando.set(false);
           this.intentoFallido.set(false);
           this.form.reset();
-          this.mensajeOk.set(`Comunicación publicada para ${c.total_destinatarios} egresado(s).`);
+          const correo = c.canal === 'PORTAL' ? '' : ` Se enviaron ${c.correos_enviados} correo(s).`;
+          this.mensajeOk.set(`Comunicación publicada para ${c.total_destinatarios} egresado(s).${correo}`);
           this.cargarPublicadas();
           this.notificaciones.cargar();
         },
@@ -101,6 +123,9 @@ export class ComunicacionesComponent {
   private cargarPublicadas(): void {
     this.http
       .get<{ datos: Comunicacion[] }>(`${API_URL}/comunicaciones`, { params: { por_pagina: 10 } })
-      .subscribe((res) => this.publicadas.set(res.datos));
+      .subscribe({
+        next: (res) => this.publicadas.set(res.datos),
+        error: (err) => this.error.set(mensajeError(err, 'No se pudieron cargar las comunicaciones publicadas.')),
+      });
   }
 }

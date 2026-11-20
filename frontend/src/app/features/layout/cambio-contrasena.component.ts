@@ -1,15 +1,11 @@
 import { Component, inject, output, signal } from '@angular/core';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { mensajeError } from '../../core/api';
 import { AuthService } from '../../core/services/auth.service';
+import { clavesCoinciden } from '../../core/validators/claves.validator';
 
-function clavesCoinciden(group: AbstractControl) {
-  const { nueva, confirmacion } = group.value;
-  return nueva && confirmacion && nueva !== confirmacion ? { noCoinciden: true } : null;
-}
-
-// Ventana que no se puede cerrar: aparece mientras la cuenta tenga la contraseña inicial que le dio la Secretaría.
+// Ventana que no se puede cerrar: aparece mientras la cuenta tenga una contraseña temporal (la que llega por correo).
 @Component({
   selector: 'app-cambio-contrasena',
   standalone: true,
@@ -33,7 +29,7 @@ export class CambioContrasenaComponent {
       nueva: ['', [Validators.required, Validators.minLength(8)]],
       confirmacion: ['', Validators.required],
     },
-    { validators: clavesCoinciden },
+    { validators: clavesCoinciden() },
   );
 
   invalido(campo: 'actual' | 'nueva' | 'confirmacion'): boolean {

@@ -1,6 +1,6 @@
 <header class="head">
   <h1 class="head__title">Registrar egresado</h1>
-  <p class="head__subtitle">HU-01 · Los campos marcados con * son obligatorios y se validan antes de guardar</p>
+  <p class="head__subtitle">Los campos marcados con * son obligatorios y se validan antes de guardar</p>
 </header>
 
 @if (mensajeOk()) {
@@ -95,13 +95,7 @@
         </div>
       </div>
 
-      <div class="row row--2">
-        <div class="field" [class.field--error]="form.controls.contrasena.touched && form.controls.contrasena.invalid">
-          <label for="contrasena">Contraseña inicial (opcional)</label>
-          <input id="contrasena" type="password" formControlName="contrasena" autocomplete="new-password" />
-          <span class="field__hint">Si la ingresas, el egresado podrá iniciar sesión con su correo. Mínimo 8 caracteres.</span>
-        </div>
-      </div>
+      <p class="field__hint">Al guardar se crea su cuenta (usuario: RUT o correo) y le enviamos por correo una contraseña temporal que deberá cambiar al ingresar.</p>
     </section>
 
     <!-- Datos académicos -->
@@ -214,4 +208,4 @@
       </button>
     </div>
   </aside>
-</form>
+</form>

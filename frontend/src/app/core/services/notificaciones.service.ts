@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 
 import { API_URL } from '../api';
+import { fechaCorta } from '../formato';
 import { AuthService } from './auth.service';
 
 export interface Notificacion {
@@ -56,7 +57,7 @@ export class NotificacionesService {
               id: c.id_comunicacion,
               titulo: c.titulo,
               texto: c.contenido,
-              fecha: new Date(c.fecha_publicacion).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }),
+              fecha: fechaCorta(c.fecha_publicacion),
               autor: c.funcionario
                 ? `${c.funcionario.nombres} ${c.funcionario.apellido_paterno}`
                 : 'Secretaría DICI',

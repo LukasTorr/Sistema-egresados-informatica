@@ -2,11 +2,13 @@
   display: grid;
   grid-template-columns: 232px 1fr;
   min-height: 100dvh;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
 }
 
 .sidebar {
   background: #14223b;
+  border-right: 4px solid #eaa617;
+  overflow: hidden;
   color: #fff;
   padding: 20px 12px;
   display: flex;
@@ -17,28 +19,38 @@
 }
 
 .sidebar__brand {
-  padding: 0 10px;
-  margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  margin-bottom: 26px;
+}
+
+.sidebar__escudo {
+  height: 46px;
+  width: auto;
+  flex-shrink: 0;
 }
 
 .sidebar__title {
-  font-weight: 700;
-  font-size: 0.9rem;
+  font-family: var(--font-formal);
+  font-weight: 600;
+  font-size: 0.98rem;
+  line-height: 1.2;
   margin: 0;
 }
 
 .sidebar__subtitle {
   font-size: 0.7rem;
   color: #aab4c8;
-  margin: 2px 0 0;
+  margin: 3px 0 0;
 }
 
 .sidebar__section {
-  text-transform: uppercase;
-  font-size: 0.66rem;
-  letter-spacing: 0.08em;
+  font-size: 0.74rem;
+  font-weight: 600;
   color: #8e9bb5;
-  padding: 0 10px;
+  padding: 0 12px;
   margin: 0 0 8px;
 }
 
@@ -83,6 +95,22 @@
 
 .sidebar__footer {
   margin-top: auto;
+}
+
+/* Logo del departamento en blanco, integrado al fondo azul, sin línea separadora. */
+.sidebar__icci {
+  display: block;
+  width: calc(100% - 16px);
+  max-width: 200px;
+  height: auto;
+  margin: 18px 8px 16px;
+}
+
+.nav-item:focus-visible,
+.user-card:focus-visible,
+.sidebar__logout:focus-visible {
+  outline: 2px solid #eaa617;
+  outline-offset: 2px;
 }
 
 .user-card {
@@ -145,6 +173,8 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* Texto sin color propio sigue el tema (antes quedaba oscuro sobre fondo oscuro). */
+  color: var(--p-ink);
 }
 
 .topbar {
@@ -452,4 +482,148 @@
   background: #b5342a;
   border: none;
   color: #fff;
+}
+
+/* ---- Ajuste a cualquier alto y ancho de pantalla ---- */
+
+/* El menu se desplaza por dentro si no cabe; el encabezado y el pie quedan fijos. */
+.sidebar__brand,
+.sidebar__section,
+.sidebar__footer {
+  flex-shrink: 0;
+}
+
+.sidebar__nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.sidebar__footer {
+  padding-top: 12px;
+}
+
+@media (max-height: 760px) {
+  .sidebar {
+    padding-top: 14px;
+    padding-bottom: 10px;
+  }
+
+  .sidebar__brand {
+    margin-bottom: 16px;
+  }
+
+  .nav-item {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .sidebar__icci {
+    width: 160px;
+    margin-top: 10px;
+    margin-bottom: 10px;
+  }
+
+  .sidebar__logout {
+    margin-top: 4px;
+  }
+}
+
+@media (max-height: 600px) {
+  .sidebar__icci {
+    display: none;
+  }
+}
+
+.topbar__menu,
+.shell__velo {
+  display: none;
+}
+
+.topbar__crumb {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* Tablet y celular: la barra lateral se abre como panel desde la izquierda. */
+@media (max-width: 960px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(280px, 84vw);
+    z-index: 60;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+  }
+
+  .shell--barra-abierta .sidebar {
+    transform: none;
+    box-shadow: 12px 0 40px rgba(0, 0, 0, 0.35);
+  }
+
+  .shell__velo {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(20, 34, 59, 0.5);
+  }
+
+  .shell--barra-abierta .shell__velo {
+    display: block;
+  }
+
+  .topbar__menu {
+    display: inline-flex;
+  }
+
+  .topbar {
+    padding: 0 16px;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+  }
+
+  .topbar__spacer {
+    display: none;
+  }
+
+  .topbar__crumb {
+    flex: 0 1 auto;
+  }
+
+  .topbar__search {
+    flex: 1 1 120px;
+    width: auto;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  .content {
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar__search {
+    display: none;
+  }
+
+  .topbar__crumb {
+    margin-right: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
 }

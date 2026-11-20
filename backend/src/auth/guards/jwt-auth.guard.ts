@@ -1,12 +1,14 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
+import { PERMITE_CONTRASENA_TEMPORAL } from '../../common/decorators/contrasena-temporal.decorator';
 import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator';
 import { UsuarioToken } from '../../common/decorators/usuario-actual.decorator';
 
@@ -29,10 +31,23 @@ export class JwtAuthGuard implements CanActivate {
     if (tipo !== 'Bearer' || !token) {
       throw new UnauthorizedException('Falta el token de acceso');
     }
+    let usuario: UsuarioToken;
     try {
-      request['user'] = await this.jwt.verifyAsync<UsuarioToken>(token);
+      usuario = await this.jwt.verifyAsync<UsuarioToken>(token);
     } catch {
       throw new UnauthorizedException('Token inválido o expirado');
+    }
+    request['user'] = usuario;
+
+    // Con contraseña temporal solo se puede ver el perfil y cambiarla.
+    if (
+      usuario.temporal &&
+      !this.reflector.getAllAndOverride<boolean>(PERMITE_CONTRASENA_TEMPORAL, [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    ) {
+      throw new ForbiddenException('Debes cambiar tu contraseña temporal antes de continuar');
     }
     return true;
   }

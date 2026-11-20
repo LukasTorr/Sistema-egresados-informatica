@@ -1,0 +1,337 @@
+/* Estilos comunes de las páginas de gestión (se usan junto a registrar-egresado.component.css). */
+
+.head--fila {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.card + .card,
+form + .card,
+.card + form {
+  margin-top: 16px;
+}
+
+.field textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--p-border-strong);
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-family: inherit;
+  color: var(--p-ink);
+  background: var(--p-surface);
+  resize: vertical;
+}
+
+.field textarea:focus {
+  outline: 2px solid #1f4e8c;
+  border-color: var(--p-link);
+}
+
+.field--error textarea {
+  border-color: var(--p-danger);
+}
+
+.acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.acciones .btn,
+.head .btn {
+  padding: 0 18px;
+}
+
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+a.btn,
+.head--fila .btn,
+.fila-rut .btn {
+  padding: 0 18px;
+  white-space: nowrap;
+}
+
+.btn--danger {
+  background: var(--p-danger);
+  color: #fff;
+  border: none;
+}
+
+.texto-suave {
+  font-size: 0.8rem;
+  color: var(--p-muted);
+  margin: 0;
+}
+
+.tabla-wrap {
+  overflow-x: auto;
+}
+
+.tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.tabla th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--p-muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--p-border);
+}
+
+.tabla td {
+  padding: 10px;
+  color: var(--p-ink);
+  border-bottom: 1px solid var(--p-border);
+  vertical-align: top;
+}
+
+.tabla__accion {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tabla__vacia {
+  text-align: center;
+  color: var(--p-muted);
+}
+
+.tabla a {
+  color: var(--p-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.estado {
+  display: inline-block;
+  padding: 2px 8px;
+  margin-right: 4px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--p-ok-bg);
+  color: var(--p-ok);
+  white-space: nowrap;
+}
+
+.estado--off {
+  background: var(--p-danger-bg);
+  color: var(--p-danger);
+}
+
+.estado--pendiente {
+  background: var(--p-warn-bg);
+  color: var(--p-warn);
+}
+
+.estado--info {
+  background: var(--p-info-bg);
+  color: var(--p-link);
+}
+
+.btn-tabla {
+  height: 28px;
+  padding: 0 12px;
+  border: 1.5px solid var(--p-border-strong);
+  border-radius: 6px;
+  background: var(--p-surface);
+  color: var(--p-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.btn-tabla + .btn-tabla {
+  margin-left: 6px;
+}
+
+.btn-tabla--peligro {
+  color: var(--p-danger);
+}
+
+.metricas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.metrica {
+  background: var(--p-surface-2);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.metrica__label {
+  font-size: 0.72rem;
+  color: var(--p-muted);
+  margin: 0;
+}
+
+.metrica__valor {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--p-ink);
+  margin: 2px 0 0;
+}
+
+.pasos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  counter-reset: paso;
+}
+
+.paso {
+  background: var(--p-surface-2);
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 0.78rem;
+  color: var(--p-ink-soft);
+  counter-increment: paso;
+}
+
+.paso::before {
+  content: counter(paso);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--p-info-bg);
+  color: var(--p-link);
+  font-weight: 800;
+  font-size: 0.72rem;
+  margin-bottom: 6px;
+}
+
+.paso strong {
+  display: block;
+  color: var(--p-ink);
+  margin-bottom: 2px;
+}
+
+.paso--hecho::before {
+  content: '✓';
+  background: var(--p-ok-bg);
+  color: var(--p-ok);
+}
+
+.barra {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--p-surface-2);
+  overflow: hidden;
+}
+
+.barra__relleno {
+  height: 100%;
+  background: #1f4e8c;
+  border-radius: 999px;
+}
+
+@media (max-width: 800px) {
+  .pasos {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.acciones--inicio {
+  justify-content: flex-start;
+}
+
+.volver {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+}
+
+.volver a {
+  color: var(--p-link);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.texto {
+  font-size: 0.86rem;
+  color: var(--p-ink);
+  margin: 0;
+  white-space: pre-line;
+}
+
+.fila-rut {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fila-rut .field {
+  width: 240px;
+}
+
+.fila-rut .btn {
+  padding: 0 18px;
+}
+
+.fila-completa {
+  grid-column: 1 / -1;
+}
+
+.lista-simple {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.lista-simple a {
+  color: var(--p-link);
+  font-weight: 600;
+  text-decoration: none;
+  margin-right: 6px;
+}
+
+/* Código de asistencia (HU-08) */
+.codigo {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  background: var(--p-surface-2, #f4f6fa);
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin: 12px 0 16px;
+}
+.codigo__valor {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  margin: 2px 0 0;
+  color: var(--p-ink);
+}
+.codigo__texto {
+  flex: 1 1 260px;
+  margin: 0;
+}

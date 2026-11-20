@@ -1,0 +1,124 @@
+<header class="head head--fila">
+  <div>
+    <h1 class="head__title">Actividades</h1>
+    <p class="head__subtitle">Agenda charlas y actividades de educación continua con fecha, cupo y descripción; se publican de inmediato para los egresados</p>
+  </div>
+  <button type="button" class="btn btn--primary" (click)="mostrarFormulario.set(!mostrarFormulario())">
+    {{ mostrarFormulario() ? 'Cerrar formulario' : '+ Nueva actividad' }}
+  </button>
+</header>
+
+@if (mensajeOk()) {
+  <div class="alert alert--ok" role="status">{{ mensajeOk() }}</div>
+}
+@if (error()) {
+  <div class="alert alert--error" role="alert">{{ error() }}</div>
+}
+
+@if (mostrarFormulario()) {
+  <form [formGroup]="form" (ngSubmit)="crear()" novalidate>
+    <section class="card">
+      <h2 class="card__title">Nueva actividad</h2>
+      <div class="row row--2">
+        <div class="field" [class.field--error]="invalido('nombre')">
+          <label for="nombre">Nombre de la actividad *</label>
+          <input id="nombre" type="text" formControlName="nombre" maxlength="150" placeholder="Ej: Encuentro de egresados 2026" />
+          @if (invalido('nombre')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
+        </div>
+        <div class="field">
+          <label for="tipo">Tipo *</label>
+          <select id="tipo" formControlName="tipo">
+            @for (t of tipos; track t.valor) {
+              <option [value]="t.valor">{{ t.etiqueta }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="field" [class.field--error]="invalido('objetivo')">
+        <label for="objetivo">Objetivo de la actividad *</label>
+        <textarea id="objetivo" rows="3" formControlName="objetivo" placeholder="¿Qué se busca lograr con esta actividad?"></textarea>
+        @if (invalido('objetivo')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
+      </div>
+
+      <div class="row row--3">
+        <div class="field" [class.field--error]="invalido('fecha_inicio')">
+          <label for="fecha_inicio">Inicio *</label>
+          <input id="fecha_inicio" type="datetime-local" formControlName="fecha_inicio" />
+          @if (invalido('fecha_inicio')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
+        </div>
+        <div class="field">
+          <label for="fecha_termino">Término</label>
+          <input id="fecha_termino" type="datetime-local" formControlName="fecha_termino" />
+        </div>
+        <div class="field">
+          <label for="lugar">Lugar</label>
+          <input id="lugar" type="text" formControlName="lugar" placeholder="Ej: Auditorio DICI" />
+        </div>
+      </div>
+
+      <div class="row row--2">
+        <div class="field" [class.field--error]="invalido('cupo')">
+          <label for="cupo">Cupo</label>
+          <input id="cupo" type="number" min="1" formControlName="cupo" placeholder="Vacío = sin límite" />
+          @if (invalido('cupo')) { <span class="field__hint field__hint--error">Debe ser al menos 1</span> }
+        </div>
+        <div class="field">
+          <label for="descripcion">Descripción</label>
+          <textarea id="descripcion" rows="3" formControlName="descripcion"></textarea>
+        </div>
+      </div>
+
+      <div class="acciones">
+        <button type="submit" class="btn btn--primary" [disabled]="enviando()">
+          {{ enviando() ? 'Creando…' : 'Crear actividad' }}
+        </button>
+      </div>
+    </section>
+  </form>
+}
+
+<section class="card">
+  <h2 class="card__title">Todas las actividades</h2>
+  <div class="tabla-wrap">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Actividad</th>
+          <th>Tipo</th>
+          <th>Fecha</th>
+          <th>Inscritos / cupo</th>
+          <th>Asistentes</th>
+          <th>Informe</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (a of actividades(); track a.id_actividad) {
+          <tr>
+            <td><a [routerLink]="[a.id_actividad]">{{ a.nombre }}</a></td>
+            <td>{{ etiquetaTipo(a.tipo) }}</td>
+            <td>
+              {{ fechaHora(a.fecha_inicio) }}
+              @if (!esPasada(a)) { <span class="estado estado--info">Próxima</span> }
+            </td>
+            <td>{{ a.total_inscritos }}{{ a.cupo ? ' / ' + a.cupo : '' }}</td>
+            <td>{{ a.total_asistentes ?? 0 }}</td>
+            <td>
+              @if (a.tiene_informe) {
+                <span class="estado">Listo</span>
+              } @else if (esPasada(a)) {
+                <span class="estado estado--pendiente">Pendiente</span>
+              } @else {
+                —
+              }
+            </td>
+            <td class="tabla__accion"><a class="btn-tabla" [routerLink]="[a.id_actividad]">Abrir</a></td>
+          </tr>
+        } @empty {
+          <tr><td colspan="7" class="tabla__vacia">Todavía no hay actividades.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
