@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -82,6 +82,8 @@ export class PanelLayoutComponent {
   readonly tema = inject(TemaService);
 
   readonly usuario = this.auth.usuarioActual;
+  /** false mientras la cuenta tenga contraseña temporal: no se carga nada hasta que la cambie. */
+  readonly sesionLista = computed(() => !!this.usuario() && !this.usuario()!.debeCambiarContrasena);
 
   readonly config = computed<ConfigRol>(() => {
     const rol = this.usuario()?.rol ?? 'egresado';
@@ -122,7 +124,10 @@ export class PanelLayoutComponent {
   });
 
   constructor() {
-    this.notificaciones.cargar();
+    // Las notificaciones se piden cuando la cuenta ya no tiene contraseña temporal.
+    effect(() => {
+      if (this.sesionLista()) untracked(() => this.notificaciones.cargar());
+    });
     this.actualizarSeccion();
     this.router.events
       .pipe(

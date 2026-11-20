@@ -175,7 +175,15 @@ const ESTADOS_PERFIL: Record<string, string> = {
             <p class="texto-suave">RUT {{ s.rut }} · actualizado {{ fechaHora(s.fecha_actualizacion) }}
               · {{ s.cuenta ? 'cuenta ' + (s.cuenta.activo ? 'activa' : 'desactivada') : 'sin cuenta en el sistema' }}</p>
           </div>
-          <button type="button" class="btn-tabla" (click)="cerrar()">Cerrar</button>
+          <div class="acciones">
+            @if (!s.cuenta || s.cuenta.activo) {
+              <button type="button" class="btn-tabla" [disabled]="enviandoAcceso()" (click)="enviarAcceso(s)"
+                title="Genera una contraseña temporal nueva y se la envía por correo">
+                {{ enviandoAcceso() ? 'Enviando…' : 'Enviar contraseña temporal' }}
+              </button>
+            }
+            <button type="button" class="btn-tabla" (click)="cerrar()">Cerrar</button>
+          </div>
         </div>
 
         <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
@@ -300,6 +308,7 @@ export class DirectorioComponent {
   readonly seleccionado = signal<EgresadoDetalle | null>(null);
   readonly historial = signal<Movimiento[]>([]);
   readonly guardando = signal(false);
+  readonly enviandoAcceso = signal(false);
   readonly mensajeOk = signal<string | null>(null);
   readonly error = signal<string | null>(null);
 
@@ -397,6 +406,39 @@ export class DirectorioComponent {
 
   cerrar(): void {
     this.seleccionado.set(null);
+  }
+
+  /** Genera una contraseña temporal nueva (o crea la cuenta si no tenía) y se la envía por correo. */
+  enviarAcceso(s: EgresadoDetalle): void {
+    const aviso = s.cuenta
+      ? `Se generará una contraseña temporal nueva para ${this.nombre(s)} y se le enviará a ${s.cuenta.correo}. ` +
+        'Su contraseña actual dejará de funcionar. ¿Continuar?'
+      : `Se creará la cuenta de ${this.nombre(s)} con su correo principal y se le enviará una contraseña temporal. ¿Continuar?`;
+    if (!confirm(aviso)) return;
+    this.error.set(null);
+    this.mensajeOk.set(null);
+    this.enviandoAcceso.set(true);
+    this.http
+      .post<{ correo: string; correo_enviado: boolean; contrasena_temporal?: string }>(
+        `${API_URL}/egresados/${s.id_egresado}/acceso`,
+        {},
+      )
+      .subscribe({
+        next: (r) => {
+          this.enviandoAcceso.set(false);
+          this.mensajeOk.set(
+            r.correo_enviado
+              ? `Le enviamos a ${r.correo} una contraseña temporal. Deberá cambiarla al ingresar.`
+              : `No se pudo enviar el correo a ${r.correo}. Entrégale esta contraseña temporal: ` +
+                `${r.contrasena_temporal} (usuario: su RUT o correo).`,
+          );
+          this.abrir(s.id_egresado, true);
+        },
+        error: (err) => {
+          this.enviandoAcceso.set(false);
+          this.error.set(mensajeError(err, 'No fue posible enviar la contraseña temporal.'));
+        },
+      });
   }
 
   guardar(): void {

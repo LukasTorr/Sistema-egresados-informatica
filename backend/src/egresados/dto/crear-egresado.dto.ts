@@ -10,7 +10,6 @@ import {
   Max,
   MaxLength,
   Min,
-  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { IsRut } from '../../common/validators/rut.validator';
@@ -101,15 +100,4 @@ export class CrearEgresadoDto extends DatosPersonalesDto {
   @ValidateNested()
   @Type(() => SituacionLaboralDto)
   situacion_laboral: SituacionLaboralDto;
-
-  @ApiPropertyOptional({
-    minLength: 8,
-    description:
-      'Si se envía, se crea también la cuenta del egresado (rol EGRESADO) usando su correo principal, ' +
-      'para que pueda iniciar sesión.',
-  })
-  @IsOptional()
-  @IsString()
-  @MinLength(8)
-  contrasena_inicial?: string;
 }

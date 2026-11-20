@@ -119,16 +119,34 @@ model cuenta {
   activo                  Boolean   @default(true)
   fecha_creacion          DateTime  @default(now())
 
-  funcionario       funcionario?
-  egresado          egresado?
-  movimientos_autor movimiento_perfil[]
-  comunicaciones    comunicacion[]
-  actividades       actividad[]
-  informes_cierre   informe_cierre[]
-  encuestas         encuesta[]
-  ofertas           oferta_laboral[]
+  funcionario          funcionario?
+  egresado             egresado?
+  movimientos_autor    movimiento_perfil[]
+  comunicaciones       comunicacion[]
+  actividades          actividad[]
+  informes_cierre      informe_cierre[]
+  encuestas            encuesta[]
+  ofertas              oferta_laboral[]
+  codigos_recuperacion codigo_recuperacion[]
 
   @@map("cuenta")
+}
+
+// Código de 6 dígitos que se envía por correo para restablecer la contraseña ("¿Olvidaste tu contraseña?").
+// Se guarda solo el hash; vence a los 15 minutos y se invalida tras 5 intentos fallidos.
+model codigo_recuperacion {
+  id_codigo      Int       @id @default(autoincrement())
+  id_cuenta      Int
+  codigo_hash    String    @db.VarChar(255)
+  expira         DateTime
+  intentos       Int       @default(0)
+  fecha_uso      DateTime?
+  fecha_creacion DateTime  @default(now())
+
+  cuenta cuenta @relation(fields: [id_cuenta], references: [id_cuenta], onDelete: Cascade)
+
+  @@index([id_cuenta, fecha_creacion])
+  @@map("codigo_recuperacion")
 }
 
 model funcionario {
@@ -298,20 +316,20 @@ model comunicacion {
 // ---------------------------------------------------------------------
 
 model actividad {
-  id_actividad    Int           @id @default(autoincrement())
-  id_cuenta_autor Int
-  nombre          String        @db.VarChar(150)
-  objetivo        String        @db.Text
-  descripcion     String?       @db.Text
-  tipo            TipoActividad
-  lugar           String?       @db.VarChar(150)
-  fecha_inicio    DateTime
-  fecha_termino   DateTime?
+  id_actividad      Int           @id @default(autoincrement())
+  id_cuenta_autor   Int
+  nombre            String        @db.VarChar(150)
+  objetivo          String        @db.Text
+  descripcion       String?       @db.Text
+  tipo              TipoActividad
+  lugar             String?       @db.VarChar(150)
+  fecha_inicio      DateTime
+  fecha_termino     DateTime?
   // Máximo de inscritos (null = sin límite).
-  cupo            Int?
+  cupo              Int?
   // Código que el egresado ingresa durante la actividad para registrar su asistencia solo.
-  codigo_asistencia String?     @unique @db.VarChar(8)
-  fecha_creacion  DateTime      @default(now())
+  codigo_asistencia String?       @unique @db.VarChar(8)
+  fecha_creacion    DateTime      @default(now())
 
   autor          cuenta          @relation(fields: [id_cuenta_autor], references: [id_cuenta])
   asistencias    asistencia[]

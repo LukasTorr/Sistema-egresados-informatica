@@ -113,6 +113,14 @@ export const routes: Routes = [
       ),
     title: 'Activar cuenta | Sistema de Egresados ICCI',
   },
+  {
+    path: 'recuperar-clave',
+    loadComponent: () =>
+      import('./features/auth/recuperar/recuperar-clave.component').then(
+        (m) => m.RecuperarClaveComponent,
+      ),
+    title: 'Recuperar contraseña | Sistema de Egresados ICCI',
+  },
 
   // La zona de Administración se unió a la de Jefatura de Carrera.
   { path: 'admin', redirectTo: 'jefatura' },

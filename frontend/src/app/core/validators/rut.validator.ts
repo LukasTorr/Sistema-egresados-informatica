@@ -44,3 +44,12 @@ export function formatearRut(valor: string): string {
 
   return `${cuerpoFormateado}-${dv}`;
 }
+
+/**
+ * Para campos "Correo o RUT": si lo escrito son solo números (y la K final), le da formato de RUT
+ * (12.345.678-9) mientras se escribe; si resulta ser un correo, le quita los puntos y guion agregados.
+ */
+export function formatearUsuario(valor: string): string {
+  if (/^\d[\d.\-\s]*[kK]?$/.test(valor)) return formatearRut(valor);
+  return valor.replace(/^[\d.\-]+/, (inicio) => inicio.replace(/[.\-]/g, ''));
+}

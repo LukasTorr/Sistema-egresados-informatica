@@ -8,7 +8,9 @@ import {
 import { EstadoLaboral, EstadoPerfil, Prisma, RolCuenta } from '@prisma/client';
 import { AuthService } from '../auth/auth.service';
 import { UsuarioToken } from '../common/decorators/usuario-actual.decorator';
+import { generarContrasenaTemporal } from '../common/utils/contrasena-temporal';
 import { rangoPagina, respuestaPaginada } from '../common/utils/paginacion.dto';
+import { CorreoService, DatosAccesoEgresado } from '../correo/correo.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ActualizarCorreoDto,
@@ -50,6 +52,14 @@ const CAMPOS_AUDITADOS = [
 
 type Tx = Prisma.TransactionClient;
 
+/** Resultado de crear o regenerar el acceso de un egresado. */
+export interface ResultadoAcceso {
+  correo: string;
+  correo_enviado: boolean;
+  /** Solo viene si el correo no se pudo enviar, para que la Secretaría se la entregue por otro medio. */
+  contrasena_temporal?: string;
+}
+
 const UN_ANIO_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** Fecha hasta la que el egresado puede modificar sus datos de egreso (1 año desde su registro). */
@@ -59,7 +69,10 @@ export function limiteEdicionEgreso(fecha_creacion: Date): Date {
 
 @Injectable()
 export class EgresadosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly correo: CorreoService,
+  ) {}
 
   // HU-01: registrar
   async validarRegistro(dto: CrearEgresadoDto, tx: Tx = this.prisma): Promise<string[]> {
@@ -70,9 +83,6 @@ export class EgresadosService {
     if (dto.anio_ingreso && dto.anio_egreso && dto.anio_egreso < dto.anio_ingreso) {
       errores.push('anio_egreso no puede ser anterior a anio_ingreso');
     }
-    if (dto.contrasena_inicial && !dto.correos?.length) {
-      errores.push('Para crear la cuenta del egresado se necesita al menos un correo');
-    }
     if (await tx.egresado.findUnique({ where: { rut: dto.rut } })) {
       errores.push(`Ya existe un egresado con RUT ${dto.rut}`);
     }
@@ -82,7 +92,8 @@ export class EgresadosService {
     ) {
       errores.push(`La especialidad ${dto.id_especialidad} no existe`);
     }
-    if (dto.contrasena_inicial && dto.correos?.length) {
+    // La cuenta del egresado se crea con su correo principal (si no tiene correo, queda sin cuenta).
+    if (dto.correos?.length) {
       const correoCuenta = this.correoPrincipal(dto.correos);
       if (await tx.cuenta.findUnique({ where: { correo: correoCuenta } })) {
         errores.push(`Ya existe una cuenta con el correo ${correoCuenta}`);
@@ -95,23 +106,34 @@ export class EgresadosService {
     const errores = await this.validarRegistro(dto);
     if (errores.length) throw new BadRequestException(errores);
 
-    return this.prisma.$transaction((tx) => this.crearEnTransaccion(tx, dto, autor));
+    const { egresado, acceso } = await this.prisma.$transaction((tx) =>
+      this.crearEnTransaccion(tx, dto, autor),
+    );
+    return { ...egresado, acceso: acceso ? await this.enviarAcceso(acceso) : null };
   }
 
+  /**
+   * Crea el egresado y, si tiene correo, su cuenta con una contraseña temporal aleatoria.
+   * El correo con la contraseña se envía fuera de la transacción (ver enviarAcceso), cuando ya quedó guardado.
+   */
   async crearEnTransaccion(tx: Tx, dto: CrearEgresadoDto, autor?: UsuarioToken) {
-    const { correos = [], telefonos = [], situacion_laboral, contrasena_inicial, ...datos } = dto;
+    const { correos = [], telefonos = [], situacion_laboral, ...datos } = dto;
 
     let id_cuenta: number | undefined;
-    if (contrasena_inicial) {
+    let acceso: DatosAccesoEgresado | null = null;
+    if (correos.length) {
+      const contrasena = generarContrasenaTemporal();
+      const correo = this.correoPrincipal(correos);
       const cuenta = await tx.cuenta.create({
         data: {
-          correo: this.correoPrincipal(correos),
-          contrasena_hash: await AuthService.hashContrasena(contrasena_inicial),
+          correo,
+          contrasena_hash: await AuthService.hashContrasena(contrasena),
           rol: RolCuenta.EGRESADO,
           debe_cambiar_contrasena: true,
         },
       });
       id_cuenta = cuenta.id_cuenta;
+      acceso = { correo, contrasena, nombres: datos.nombres, rut: datos.rut };
     }
 
     const egresado = await tx.egresado.create({
@@ -131,10 +153,72 @@ export class EgresadosService {
         id_egresado: egresado.id_egresado,
         id_cuenta_autor: autor?.sub,
         campo: 'registro',
-        valor_nuevo: 'Egresado registrado',
+        valor_nuevo: id_cuenta ? 'Egresado registrado con cuenta y contraseña temporal' : 'Egresado registrado',
       },
     });
-    return egresado;
+    return { egresado, acceso };
+  }
+
+  /** Envía por correo el usuario y la contraseña temporal. */
+  async enviarAcceso(acceso: DatosAccesoEgresado): Promise<ResultadoAcceso> {
+    const enviado = await this.correo.enviarAccesoEgresado(acceso);
+    return {
+      correo: acceso.correo,
+      correo_enviado: enviado,
+      ...(enviado ? {} : { contrasena_temporal: acceso.contrasena }),
+    };
+  }
+
+  /**
+   * Genera una nueva contraseña temporal y la envía por correo. Si el egresado todavía no tiene cuenta
+   * (por ejemplo, se registró sin correo y después se le agregó uno) se la crea con su correo principal.
+   */
+  async generarAcceso(id_egresado: number, autor: UsuarioToken): Promise<ResultadoAcceso> {
+    const egresado = await this.prisma.egresado.findUnique({
+      where: { id_egresado },
+      include: {
+        cuenta: true,
+        correos: { orderBy: [{ es_principal: 'desc' }, { id_correo: 'asc' }] },
+      },
+    });
+    if (!egresado) throw new NotFoundException('Egresado no encontrado');
+
+    const contrasena = generarContrasenaTemporal();
+    const contrasena_hash = await AuthService.hashContrasena(contrasena);
+    let correo: string;
+
+    if (egresado.cuenta) {
+      if (!egresado.cuenta.activo) {
+        throw new BadRequestException('La cuenta del egresado está desactivada. Actívala antes de enviarle una contraseña.');
+      }
+      correo = egresado.cuenta.correo;
+      await this.prisma.$transaction([
+        this.prisma.cuenta.update({
+          where: { id_cuenta: egresado.cuenta.id_cuenta },
+          data: { contrasena_hash, debe_cambiar_contrasena: true },
+        }),
+        this.prisma.movimiento_perfil.create({
+          data: { id_egresado, id_cuenta_autor: autor.sub, campo: 'cuenta', valor_nuevo: 'Nueva contraseña temporal enviada' },
+        }),
+      ]);
+    } else {
+      correo = egresado.correos[0]?.correo;
+      if (!correo) {
+        throw new BadRequestException('El egresado no tiene correo registrado. Agrégale uno para crear su cuenta.');
+      }
+      if (await this.prisma.cuenta.findUnique({ where: { correo } })) {
+        throw new ConflictException(`El correo ${correo} ya lo usa otra cuenta`);
+      }
+      await this.prisma.$transaction(async (tx) => {
+        const cuenta = await tx.cuenta.create({
+          data: { correo, contrasena_hash, rol: RolCuenta.EGRESADO, debe_cambiar_contrasena: true },
+        });
+        await tx.egresado.update({ where: { id_egresado }, data: { id_cuenta: cuenta.id_cuenta } });
+        await this.registrarMovimiento(tx, id_egresado, autor, 'cuenta', null, 'Cuenta creada con contraseña temporal');
+      });
+    }
+
+    return this.enviarAcceso({ correo, contrasena, nombres: egresado.nombres, rut: egresado.rut });
   }
 
   // HU-02: consultar

@@ -6,6 +6,7 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  HttpCode,
   Post,
   Query,
 } from '@nestjs/common';
@@ -71,7 +72,9 @@ export class EgresadosController {
     summary: 'Registrar egresado con datos personales, de contacto y situación laboral',
     description:
       'Obligatorios: rut, nombres, apellido_paterno, al menos un correo o teléfono, y situacion_laboral.estado_laboral. ' +
-      'Si se envía contrasena_inicial se crea la cuenta del egresado para que pueda iniciar sesión.',
+      'Si tiene correo, se le crea la cuenta (usuario: su correo o RUT) con una contraseña temporal aleatoria que ' +
+      'se le envía por correo; al primer ingreso debe cambiarla. La respuesta trae "acceso" con correo_enviado; ' +
+      'si el correo no se pudo enviar incluye contrasena_temporal para entregársela por otro medio.',
   })
   @ApiBadRequestResponse({ description: 'Datos obligatorios faltantes o con formato inválido' })
   crear(@Body() dto: CrearEgresadoDto, @UsuarioActual() usuario: UsuarioToken) {
@@ -127,6 +130,21 @@ export class EgresadosController {
   @ApiOperation({ summary: 'Historial de cambios del perfil (quién cambió qué y cuándo)' })
   historial(@Param('id', ParseIntPipe) id: number) {
     return this.egresadosService.historial(id);
+  }
+
+  @Post(':id/acceso')
+  @HttpCode(200)
+  @SoloPersonal()
+  @ApiTags('HU-02 · Consultar y actualizar egresados')
+  @ApiOperation({
+    summary: 'Enviar una nueva contraseña temporal al egresado',
+    description:
+      'Genera una contraseña temporal aleatoria y se la envía por correo (si no tenía cuenta, se la crea con su ' +
+      'correo principal). Al ingresar deberá cambiarla. Si el correo no se pudo enviar, la respuesta incluye ' +
+      'contrasena_temporal para entregársela por otro medio.',
+  })
+  generarAcceso(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioToken) {
+    return this.egresadosService.generarAcceso(id, usuario);
   }
 
   @Post(':id/correos')

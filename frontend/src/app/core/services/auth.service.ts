@@ -123,12 +123,18 @@ export class AuthService {
       .pipe(switchMap(() => this.login({ usuario: datos.rut, clave: datos.clave })));
   }
 
+  // Al cambiar la contraseña el backend entrega un token nuevo (el anterior solo servía para cambiarla).
   cambiarContrasena(actual: string, nueva: string): Observable<unknown> {
     return this.http
-      .patch(`${API_URL}/auth/contrasena`, { contrasena_actual: actual, contrasena_nueva: nueva })
+      .patch<{ access_token?: string }>(`${API_URL}/auth/contrasena`, {
+        contrasena_actual: actual,
+        contrasena_nueva: nueva,
+      })
       .pipe(
-        tap(() =>
-          this.usuarioActual.update((u) => (u ? { ...u, debeCambiarContrasena: false } : u)),
+        tap((res) =>
+          this.usuarioActual.update((u) =>
+            u ? { ...u, token: res.access_token ?? u.token, debeCambiarContrasena: false } : u,
+          ),
         ),
       );
   }

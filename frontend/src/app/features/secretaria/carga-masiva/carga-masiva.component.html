@@ -24,7 +24,8 @@
     </li>
     <li class="paso" [class.paso--hecho]="resultado() && !resultado()!.simulacion">
       <strong>Cargar</strong>
-      Se guardan las filas válidas; las con error se informan para corregirlas.
+      Se guardan las filas válidas y a cada egresado con correo se le envía su contraseña temporal.
+      Las filas con error se informan para corregirlas.
     </li>
   </ol>
 
@@ -66,6 +67,40 @@
         <p class="metrica__valor">{{ r.con_errores }}</p>
       </div>
     </div>
+
+    @if (!r.simulacion && r.cuentas_creadas) {
+      <p class="texto-suave">
+        Se crearon {{ r.cuentas_creadas }} cuentas con contraseña temporal y se enviaron {{ r.correos_enviados }} correos.
+        Al ingresar por primera vez, cada egresado deberá cambiar su contraseña.
+      </p>
+    }
+
+    @if (r.accesos_no_enviados?.length) {
+      <div class="alert alert--error" role="alert">
+        No se pudo enviar el correo con la contraseña temporal a {{ r.accesos_no_enviados!.length }} egresados
+        (revisa la configuración SMTP). Puedes reenviarla desde el Directorio con «Enviar contraseña temporal».
+      </div>
+      <div class="tabla-wrap">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th>Fila</th>
+              <th>RUT</th>
+              <th>Correo</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of r.accesos_no_enviados; track a.fila) {
+              <tr>
+                <td>{{ a.fila }}</td>
+                <td>{{ a.rut }}</td>
+                <td>{{ a.correo }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
 
     @if (r.simulacion && r.insertados > 0) {
       <p class="texto-suave">Nada se guardó todavía. Si el resultado está bien, presiona «Cargar egresados».</p>

@@ -1,16 +1,23 @@
 <div class="auth-screen">
   <aside class="auth-side">
     <div class="auth-side__brand">
-      <p class="auth-side__uni">Universidad de Tarapacá</p>
-      <p class="auth-side__dept">Depto. de Ingeniería en Computación e Informática</p>
+      <img class="auth-side__escudo" src="escudo-uta.png" alt="Escudo de la Universidad de Tarapacá" width="124" height="178" />
+      <div>
+        <p class="auth-side__uni">Universidad de Tarapacá</p>
+        <p class="auth-side__dept">Depto. de Ingeniería en Computación e Informática</p>
+      </div>
     </div>
-    <h1 class="auth-side__title">Sistema de Seguimiento<br />de Egresados</h1>
+    <div class="auth-side__titulo">
+      <h1 class="auth-side__title">Sistema de Seguimiento<br />de Egresados</h1>
+      <p class="auth-side__lema">Carrera de Ingeniería Civil en Computación e Informática</p>
+    </div>
   </aside>
 
   <section class="auth-panel">
     <div class="auth-panel__card auth-panel__card--wide">
+      <img class="auth-panel__logo" src="logo-icci.png" alt="Ingeniería en Computación e Informática" width="640" height="197" />
       <h2 class="auth-panel__title">Activar cuenta de egresado</h2>
-      <p class="auth-panel__subtitle">Ingresa el RUT con que la Secretaría te registró y elige tu contraseña. Después podrás entrar con tu RUT o tu correo.</p>
+      <p class="auth-panel__subtitle">Si la Secretaría te registró con tu correo, ya te enviamos una contraseña temporal: entra con ella desde «Iniciar sesión». Si no te llegó ningún correo, ingresa aquí el RUT con que te registraron y elige tu contraseña.</p>
 
       <form [formGroup]="form" (ngSubmit)="crearCuenta()" novalidate>
         @if (errorServidor()) {

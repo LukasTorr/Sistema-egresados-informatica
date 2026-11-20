@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 
 import { mensajeError } from '../../../core/api';
 import { AuthService } from '../../../core/services/auth.service';
+import { formatearUsuario } from '../../../core/validators/rut.validator';
 
 @Component({
   selector: 'app-login',
@@ -17,6 +18,13 @@ export class LoginComponent {
 
   readonly error = signal<string | null>(null);
   readonly ingresando = signal(false);
+
+  // Si escribe solo números se le da formato de RUT; si es un correo se deja tal cual.
+  formatearUsuario(evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const formateado = formatearUsuario(input.value);
+    if (formateado !== input.value) input.value = formateado;
+  }
 
   ingresar(usuario: string, clave: string): void {
     this.error.set(null);

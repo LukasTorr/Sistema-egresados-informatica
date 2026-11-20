@@ -5,7 +5,7 @@ import { mensajeError } from '../../core/api';
 import { AuthService } from '../../core/services/auth.service';
 import { clavesCoinciden } from '../../core/validators/claves.validator';
 
-// Ventana que no se puede cerrar: aparece mientras la cuenta tenga la contraseña inicial que le dio la Secretaría.
+// Ventana que no se puede cerrar: aparece mientras la cuenta tenga una contraseña temporal (la que llega por correo).
 @Component({
   selector: 'app-cambio-contrasena',
   standalone: true,

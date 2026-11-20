@@ -15,6 +15,9 @@ interface ResultadoCarga {
   insertados: number;
   con_errores: number;
   errores: ErrorFila[];
+  cuentas_creadas?: number;
+  correos_enviados?: number;
+  accesos_no_enviados?: { fila: number; rut: string; correo: string }[];
 }
 
 @Component({

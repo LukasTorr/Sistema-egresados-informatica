@@ -63,7 +63,8 @@ export class CargaMasivaController {
     summary: 'Cargar egresados desde un CSV',
     description:
       'Las filas válidas se guardan; las filas con errores se devuelven en "errores" con su número de fila ' +
-      'y el detalle, para que el administrador las corrija y vuelva a subirlas.',
+      'y el detalle, para que el administrador las corrija y vuelva a subirlas. A cada egresado con correo se le ' +
+      'crea la cuenta con una contraseña temporal aleatoria y se le envía por correo.',
   })
   @ApiCreatedResponse({ type: ResultadoCargaDto })
   cargar(
