@@ -1,13 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { RolCuenta } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { randomInt } from 'crypto';
 import { UsuarioToken } from '../common/decorators/usuario-actual.decorator';
 import { esRutValido, normalizarRut } from '../common/validators/rut.validator';
 import { CorreoService } from '../correo/correo.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ActivarCuentaDto } from './dto/activar-cuenta.dto';
 import { CambiarContrasenaDto } from './dto/cambiar-contrasena.dto';
 import { LoginDto } from './dto/login.dto';
 import { LoginRespuestaDto } from './dto/login-respuesta.dto';
@@ -107,55 +105,6 @@ export class AuthService {
       id_funcionario: usuario.id_funcionario,
     };
     return { mensaje: 'Contraseña actualizada', access_token: await this.jwt.signAsync(payload) };
-  }
-
-  // Los egresados registrados con correo ya reciben su cuenta con una contraseña temporal por correo.
-  // Esto queda para los que se registraron sin correo: activan su cuenta con el RUT y eligen su contraseña.
-  async activarCuenta(dto: ActivarCuentaDto) {
-    const egresado = await this.prisma.egresado.findUnique({
-      where: { rut: dto.rut },
-      include: { correos: { orderBy: [{ es_principal: 'desc' }, { id_correo: 'asc' }] } },
-    });
-    if (!egresado) {
-      throw new BadRequestException(
-        'No encontramos un egresado con ese RUT. Revisa el RUT o contacta a la Secretaría.',
-      );
-    }
-    if (egresado.id_cuenta) {
-      throw new ConflictException(
-        'Ya tienes una cuenta. Inicia sesión con tu RUT y la contraseña temporal que te llegó por correo; ' +
-          'si no la encuentras, pide a la Secretaría que te envíe una nueva.',
-      );
-    }
-    const correo = dto.correo ?? egresado.correos[0]?.correo;
-    if (!correo) {
-      throw new BadRequestException('No tienes un correo registrado. Ingresa uno para crear tu cuenta.');
-    }
-    if (await this.prisma.cuenta.findUnique({ where: { correo } })) {
-      throw new ConflictException('Ese correo ya está en uso por otra cuenta. Ingresa otro.');
-    }
-    const correoNuevo = !egresado.correos.some((c) => c.correo.toLowerCase() === correo.toLowerCase());
-
-    await this.prisma.$transaction(async (tx) => {
-      const cuenta = await tx.cuenta.create({
-        data: {
-          correo,
-          contrasena_hash: await AuthService.hashContrasena(dto.contrasena),
-          rol: RolCuenta.EGRESADO,
-          fecha_verificacion: new Date(),
-        },
-      });
-      await tx.egresado.update({
-        where: { id_egresado: egresado.id_egresado },
-        data: { id_cuenta: cuenta.id_cuenta },
-      });
-      if (correoNuevo) {
-        await tx.egresado_correo.create({
-          data: { id_egresado: egresado.id_egresado, correo, es_principal: egresado.correos.length === 0 },
-        });
-      }
-    });
-    return { mensaje: 'Cuenta activada. Ya puedes iniciar sesión con tu RUT o tu correo.', correo };
   }
 
   // ---- ¿Olvidaste tu contraseña? ----

@@ -30,6 +30,8 @@ export class CorreoService implements OnModuleInit {
     const usuario = config.get<string>('SMTP_USUARIO')?.trim();
     this.transporte = host
       ? createTransport({
+          // Reutiliza conexiones (hasta 5) para que los envíos masivos no abran una conexión por correo.
+          pool: true,
           host,
           port: Number(config.get('SMTP_PUERTO', 587)),
           secure: ['true', 'ssl', 'tls'].includes(seguro),

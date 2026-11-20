@@ -52,6 +52,13 @@ const CAMPOS_AUDITADOS = [
 
 type Tx = Prisma.TransactionClient;
 
+/** Egresados con correo a los que todavía no se les crea cuenta (por ejemplo, cargados antes de la contraseña temporal). */
+const WHERE_SIN_CUENTA: Prisma.egresadoWhereInput = { id_cuenta: null, correos: { some: {} } };
+/** Egresados con cuenta activa que nunca han cambiado su contraseña temporal (no han ingresado). */
+const WHERE_SIN_INGRESAR: Prisma.egresadoWhereInput = {
+  cuenta: { is: { debe_cambiar_contrasena: true, activo: true } },
+};
+
 /** Resultado de crear o regenerar el acceso de un egresado. */
 export interface ResultadoAcceso {
   correo: string;
@@ -173,6 +180,58 @@ export class EgresadosService {
    * Genera una nueva contraseña temporal y la envía por correo. Si el egresado todavía no tiene cuenta
    * (por ejemplo, se registró sin correo y después se le agregó uno) se la crea con su correo principal.
    */
+  /** Cuántos egresados ya cargados todavía no reciben (o no han usado) su contraseña temporal. */
+  async accesosPendientes() {
+    const [sin_cuenta, sin_ingresar, sin_correo] = await Promise.all([
+      this.prisma.egresado.count({ where: WHERE_SIN_CUENTA }),
+      this.prisma.egresado.count({ where: WHERE_SIN_INGRESAR }),
+      this.prisma.egresado.count({ where: { id_cuenta: null, correos: { none: {} } } }),
+    ]);
+    return { sin_cuenta, sin_ingresar, sin_correo, correo_habilitado: this.correo.habilitado };
+  }
+
+  /**
+   * Envía la contraseña temporal a todos los egresados sin cuenta (se les crea) y, si se pide, a los que
+   * tienen cuenta pero nunca han ingresado (se les genera una nueva). Se envían de a 5 en paralelo.
+   */
+  async enviarAccesosPendientes(autor: UsuarioToken, incluirSinIngresar: boolean) {
+    if (!this.correo.habilitado) {
+      throw new BadRequestException(
+        'El envío de correos está desactivado (SMTP_HOST vacío en backend/.env). Configúralo antes de enviar.',
+      );
+    }
+    const pendientes = await this.prisma.egresado.findMany({
+      where: incluirSinIngresar ? { OR: [WHERE_SIN_CUENTA, WHERE_SIN_INGRESAR] } : WHERE_SIN_CUENTA,
+      select: { id_egresado: true, rut: true, nombres: true, apellido_paterno: true },
+      orderBy: { id_egresado: 'asc' },
+    });
+
+    let enviados = 0;
+    const fallidos: { id_egresado: number; rut: string; nombre: string; motivo: string }[] = [];
+    const cola = [...pendientes];
+    const trabajador = async () => {
+      for (let e = cola.shift(); e; e = cola.shift()) {
+        try {
+          const r = await this.generarAcceso(e.id_egresado, autor);
+          if (r.correo_enviado) {
+            enviados++;
+            continue;
+          }
+          fallidos.push({ ...this.filaFallo(e), motivo: `No se pudo enviar el correo a ${r.correo}` });
+        } catch (err) {
+          fallidos.push({ ...this.filaFallo(e), motivo: (err as Error).message });
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 5 }, trabajador));
+    fallidos.sort((a, b) => a.id_egresado - b.id_egresado);
+    return { procesados: pendientes.length, enviados, fallidos };
+  }
+
+  private filaFallo(e: { id_egresado: number; rut: string; nombres: string; apellido_paterno: string }) {
+    return { id_egresado: e.id_egresado, rut: e.rut, nombre: `${e.nombres} ${e.apellido_paterno}` };
+  }
+
   async generarAcceso(id_egresado: number, autor: UsuarioToken): Promise<ResultadoAcceso> {
     const egresado = await this.prisma.egresado.findUnique({
       where: { id_egresado },

@@ -14,13 +14,6 @@ export interface CredencialesLogin {
   clave: string;
 }
 
-export interface ActivacionCuenta {
-  rut: string;
-  /** Opcional: si no se indica, se usa el correo que registró la Secretaría. */
-  correo?: string;
-  clave: string;
-}
-
 export interface UsuarioAutenticado {
   id: string;
   nombres: string;

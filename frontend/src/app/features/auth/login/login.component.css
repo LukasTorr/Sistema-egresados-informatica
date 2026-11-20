@@ -4,6 +4,8 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   font-family: var(--font-sans);
+  /* Foto del edificio del departamento como fondo de toda la pantalla. */
+  background: #14223b url('/fondo-login.webp') center / cover no-repeat;
 }
 
 @media (max-width: 860px) {
@@ -13,7 +15,8 @@
 }
 
 .auth-side {
-  background: #14223b;
+  /* Velo azul institucional sobre la foto para que el texto se lea. */
+  background: linear-gradient(160deg, rgba(20, 34, 59, 0.92) 0%, rgba(20, 34, 59, 0.78) 100%);
   color: #fff;
   padding: 48px 56px;
   display: flex;
@@ -98,7 +101,7 @@
 }
 
 .auth-panel {
-  background: #f3f5f8;
+  background: rgba(20, 34, 59, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -297,4 +300,114 @@ form {
 .auth-panel__footnote a:focus-visible {
   outline: 3px solid #eaa617;
   outline-offset: 2px;
+}
+
+/* ---- Foto de fondo continua y tamaños que escalan con la pantalla ---- */
+
+.auth-screen {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  background:
+    linear-gradient(90deg, rgba(20, 34, 59, 0.94) 0%, rgba(20, 34, 59, 0.86) 38%, rgba(20, 34, 59, 0.45) 62%, rgba(20, 34, 59, 0.3) 100%),
+    #14223b url('/fondo-login.webp') center / cover no-repeat;
+}
+
+/* Sin corte: el velo va en la pantalla completa, no en el panel izquierdo. */
+.auth-side {
+  background: none;
+  border: none;
+  padding: clamp(28px, 4.5vw, 96px);
+  gap: clamp(28px, 4vw, 64px);
+}
+
+.auth-side__brand {
+  gap: clamp(14px, 1.2vw, 24px);
+}
+
+.auth-side__escudo {
+  height: clamp(58px, 5.2vw, 112px);
+}
+
+.auth-side__uni {
+  font-size: clamp(1rem, 1.15vw, 1.6rem);
+}
+
+.auth-side__dept {
+  font-size: clamp(0.82rem, 0.9vw, 1.2rem);
+}
+
+.auth-side__titulo {
+  max-width: none;
+}
+
+.auth-side__titulo::before {
+  width: clamp(48px, 4vw, 88px);
+  height: clamp(3px, 0.25vw, 5px);
+  margin-bottom: clamp(18px, 1.6vw, 32px);
+}
+
+.auth-side__title {
+  font-size: clamp(2rem, 3.4vw, 4.6rem);
+}
+
+.auth-side__lema {
+  font-size: clamp(0.92rem, 1vw, 1.35rem);
+  margin-top: clamp(12px, 1vw, 20px);
+}
+
+.auth-panel {
+  background: none;
+  padding: clamp(24px, 3vw, 64px) clamp(16px, 3vw, 64px);
+}
+
+.auth-panel__card {
+  max-width: 440px;
+  padding: 36px;
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.55);
+}
+
+/* Pantallas grandes (monitores 2K/4K o con poco zoom): el formulario crece en proporción. */
+@media (min-width: 1700px) {
+  .auth-panel__card {
+    zoom: 1.15;
+  }
+}
+
+@media (min-width: 2200px) {
+  .auth-panel__card {
+    zoom: 1.4;
+  }
+}
+
+/* Tablet y celular: una columna; el velo se oscurece arriba, donde va el texto. */
+@media (max-width: 860px) {
+  .auth-screen {
+    grid-template-columns: 1fr;
+    background:
+      linear-gradient(180deg, rgba(20, 34, 59, 0.92) 0%, rgba(20, 34, 59, 0.75) 45%, rgba(20, 34, 59, 0.45) 100%),
+      #14223b url('/fondo-login-movil.webp') 40% center / cover no-repeat;
+  }
+
+  .auth-side {
+    padding: 28px 24px 8px;
+    border: none;
+  }
+
+  .auth-panel {
+    align-items: flex-start;
+    padding: 20px 16px 32px;
+  }
+
+  .auth-panel__card {
+    max-width: 480px;
+  }
+}
+
+@media (max-width: 420px) {
+  .auth-panel__card {
+    padding: 24px 20px;
+  }
+
+  .auth-panel__actions {
+    grid-template-columns: 1fr;
+  }
 }

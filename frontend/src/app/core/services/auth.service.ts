@@ -4,7 +4,6 @@ import { Observable, map, switchMap, tap, throwError } from 'rxjs';
 
 import { API_URL } from '../api';
 import {
-  ActivacionCuenta,
   CredencialesLogin,
   RolCuenta,
   RolUsuario,
@@ -113,14 +112,6 @@ export class AuthService {
             .pipe(map((perfil) => this.armarUsuario(res, perfil))),
         ),
       );
-  }
-
-  // Activa la cuenta de un egresado ya registrado (solo con su RUT) y luego inicia sesión con ella.
-  activarCuenta(datos: ActivacionCuenta): Observable<UsuarioAutenticado> {
-    const correo = datos.correo?.trim().toLowerCase() || undefined;
-    return this.http
-      .post(`${API_URL}/auth/activar-cuenta`, { rut: datos.rut, correo, contrasena: datos.clave })
-      .pipe(switchMap(() => this.login({ usuario: datos.rut, clave: datos.clave })));
   }
 
   // Al cambiar la contraseña el backend entrega un token nuevo (el anterior solo servía para cambiarla).

@@ -9,6 +9,19 @@ interface ErrorFila {
   errores: string[];
 }
 
+interface Pendientes {
+  sin_cuenta: number;
+  sin_ingresar: number;
+  sin_correo: number;
+  correo_habilitado: boolean;
+}
+
+interface ResultadoEnvio {
+  procesados: number;
+  enviados: number;
+  fallidos: { id_egresado: number; rut: string; nombre: string; motivo: string }[];
+}
+
 interface ResultadoCarga {
   simulacion: boolean;
   total_filas: number;
@@ -34,6 +47,59 @@ export class CargaMasivaComponent {
   readonly resultado = signal<ResultadoCarga | null>(null);
   readonly error = signal<string | null>(null);
   readonly plantillaDescargada = signal(false);
+
+  // Envío de contraseñas temporales a egresados ya cargados
+  readonly pendientes = signal<Pendientes | null>(null);
+  readonly incluirSinIngresar = signal(false);
+  readonly enviandoPendientes = signal(false);
+  readonly resultadoEnvio = signal<ResultadoEnvio | null>(null);
+  readonly errorEnvio = signal<string | null>(null);
+
+  constructor() {
+    this.cargarPendientes();
+  }
+
+  cargarPendientes(): void {
+    this.http.get<Pendientes>(`${API_URL}/egresados/accesos-pendientes`).subscribe({
+      next: (p) => this.pendientes.set(p),
+      error: () => this.pendientes.set(null),
+    });
+  }
+
+  totalAEnviar(p: Pendientes): number {
+    return p.sin_cuenta + (this.incluirSinIngresar() ? p.sin_ingresar : 0);
+  }
+
+  enviarPendientes(): void {
+    const p = this.pendientes();
+    if (!p) return;
+    const total = this.totalAEnviar(p);
+    const aviso =
+      `Se enviará la contraseña temporal por correo a ${total} egresados.` +
+      (this.incluirSinIngresar() && p.sin_ingresar
+        ? ' A los que ya tenían cuenta se les generará una contraseña nueva y la anterior dejará de servir.'
+        : '') +
+      ' ¿Continuar?';
+    if (!confirm(aviso)) return;
+    this.errorEnvio.set(null);
+    this.resultadoEnvio.set(null);
+    this.enviandoPendientes.set(true);
+    this.http
+      .post<ResultadoEnvio>(`${API_URL}/egresados/accesos-pendientes/enviar`, {}, {
+        params: { incluir_sin_ingresar: String(this.incluirSinIngresar()) },
+      })
+      .subscribe({
+        next: (r) => {
+          this.enviandoPendientes.set(false);
+          this.resultadoEnvio.set(r);
+          this.cargarPendientes();
+        },
+        error: (err) => {
+          this.enviandoPendientes.set(false);
+          this.errorEnvio.set(mensajeError(err, 'No fue posible enviar las contraseñas.'));
+        },
+      });
+  }
 
   descargarPlantilla(): void {
     this.error.set(null);
@@ -77,6 +143,7 @@ export class CargaMasivaComponent {
         next: (r) => {
           this.procesando.set(null);
           this.resultado.set(r);
+          if (!r.simulacion) this.cargarPendientes();
         },
         error: (err) => {
           this.procesando.set(null);

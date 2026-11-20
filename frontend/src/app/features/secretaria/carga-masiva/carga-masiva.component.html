@@ -78,7 +78,7 @@
     @if (r.accesos_no_enviados?.length) {
       <div class="alert alert--error" role="alert">
         No se pudo enviar el correo con la contraseña temporal a {{ r.accesos_no_enviados!.length }} egresados
-        (revisa la configuración SMTP). Puedes reenviarla desde el Directorio con «Enviar contraseña temporal».
+        (revisa la configuración SMTP). Puedes reenviarla más abajo, en «Contraseñas para egresados ya cargados».
       </div>
       <div class="tabla-wrap">
         <table class="tabla">
@@ -130,3 +130,78 @@
     }
   </section>
 }
+
+<section class="card">
+  <h2 class="card__title">Contraseñas para egresados ya cargados</h2>
+  <p class="texto-suave">
+    Al cargar egresados, la contraseña temporal se envía en el mismo momento. Usa esta opción para los que se cargaron
+    antes o a los que no les llegó el correo.
+  </p>
+
+  @if (errorEnvio()) {
+    <div class="alert alert--error" role="alert">{{ errorEnvio() }}</div>
+  }
+
+  @if (pendientes(); as p) {
+    <div class="metricas">
+      <div class="metrica">
+        <p class="metrica__label">Sin cuenta (tienen correo)</p>
+        <p class="metrica__valor">{{ p.sin_cuenta }}</p>
+      </div>
+      <div class="metrica">
+        <p class="metrica__label">Con cuenta, nunca han ingresado</p>
+        <p class="metrica__valor">{{ p.sin_ingresar }}</p>
+      </div>
+      <div class="metrica">
+        <p class="metrica__label">Sin correo registrado</p>
+        <p class="metrica__valor">{{ p.sin_correo }}</p>
+      </div>
+    </div>
+
+    @if (!p.correo_habilitado) {
+      <div class="alert alert--error" role="alert">
+        El envío de correos está desactivado: falta configurar SMTP en backend/.env.
+      </div>
+    }
+    @if (p.sin_correo) {
+      <p class="texto-suave">
+        Los {{ p.sin_correo }} egresados sin correo no pueden recibir su contraseña: agrégales un correo en el Directorio
+        y luego usa «Enviar contraseña temporal» en su ficha.
+      </p>
+    }
+
+    <label class="texto-suave">
+      <input type="checkbox" [checked]="incluirSinIngresar()" (change)="incluirSinIngresar.set($any($event.target).checked)" />
+      Incluir también a los que tienen cuenta y nunca han ingresado (se les genera una contraseña nueva)
+    </label>
+
+    <div class="acciones acciones--inicio">
+      <button type="button" class="btn btn--primary"
+        [disabled]="enviandoPendientes() || !p.correo_habilitado || totalAEnviar(p) === 0"
+        (click)="enviarPendientes()">
+        {{ enviandoPendientes() ? 'Enviando correos…' : 'Enviar contraseña a ' + totalAEnviar(p) + ' egresados' }}
+      </button>
+    </div>
+  }
+
+  @if (resultadoEnvio(); as r) {
+    <div class="alert" [class.alert--ok]="!r.fallidos.length" [class.alert--error]="r.fallidos.length" role="status">
+      Se enviaron {{ r.enviados }} de {{ r.procesados }} correos.
+      @if (r.fallidos.length) { {{ r.fallidos.length }} no se pudieron enviar (detalle abajo). }
+    </div>
+    @if (r.fallidos.length) {
+      <div class="tabla-wrap">
+        <table class="tabla">
+          <thead>
+            <tr><th>RUT</th><th>Egresado</th><th>Motivo</th></tr>
+          </thead>
+          <tbody>
+            @for (f of r.fallidos; track f.id_egresado) {
+              <tr><td>{{ f.rut }}</td><td>{{ f.nombre }}</td><td>{{ f.motivo }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</section>

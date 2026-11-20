@@ -1,5 +1,5 @@
-<div class="shell">
-  <aside class="sidebar">
+<div class="shell" [class.shell--barra-abierta]="barraAbierta()">
+  <aside class="sidebar" id="barra-lateral">
     <div class="sidebar__brand">
       <img class="sidebar__escudo" src="escudo-uta.png" alt="Universidad de Tarapacá" width="124" height="178" />
       <div>
@@ -25,7 +25,7 @@
     </nav>
 
     <div class="sidebar__footer">
-      <img class="sidebar__icci" src="logo-icci-blanco.png" alt="Departamento de Ingeniería en Computación e Informática" width="632" height="189" />
+      <img class="sidebar__icci" src="logo-icci-barra.png" alt="Departamento de Ingeniería en Computación e Informática" width="298" height="89" />
       <a class="user-card" [routerLink]="rutaPerfil()" title="Ver mi perfil">
         <span class="avatar">{{ iniciales() }}</span>
         <div>
@@ -39,8 +39,20 @@
     </div>
   </aside>
 
+  <div class="shell__velo" (click)="barraAbierta.set(false)" aria-hidden="true"></div>
+
   <div class="shell__main">
     <header class="topbar">
+      <button
+        type="button"
+        class="icon-btn topbar__menu"
+        aria-controls="barra-lateral"
+        [attr.aria-expanded]="barraAbierta()"
+        [attr.aria-label]="barraAbierta() ? 'Cerrar menú' : 'Abrir menú'"
+        (click)="barraAbierta.set(!barraAbierta())"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </button>
       <p class="topbar__crumb">{{ config().titulo }} / {{ seccionActual() }}</p>
       <div class="topbar__spacer"></div>
       @if (config().admin) {

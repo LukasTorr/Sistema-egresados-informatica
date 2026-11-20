@@ -95,6 +95,8 @@ export class PanelLayoutComponent {
   readonly seccionActual = signal('Inicio');
   readonly confirmandoCierreSesion = signal(false);
   readonly menuAbierto = signal<'notificaciones' | 'usuario' | null>(null);
+  /** Barra lateral desplegada en pantallas angostas (celular/tablet). */
+  readonly barraAbierta = signal(false);
 
   readonly rutaBase = computed(() => this.auth.rutaInicio(this.usuario()?.rol ?? 'egresado'));
 
@@ -136,6 +138,7 @@ export class PanelLayoutComponent {
       )
       .subscribe(() => {
         this.menuAbierto.set(null);
+        this.barraAbierta.set(false);
         this.actualizarSeccion();
       });
   }
@@ -144,6 +147,11 @@ export class PanelLayoutComponent {
   @HostListener('document:keydown.escape')
   cerrarMenus(): void {
     this.menuAbierto.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  cerrarBarra(): void {
+    this.barraAbierta.set(false);
   }
 
   alternarMenu(menu: 'notificaciones' | 'usuario', evento: Event): void {

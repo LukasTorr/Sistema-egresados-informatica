@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseBoolPipe,
   ParseIntPipe,
   Patch,
   HttpCode,
@@ -15,6 +16,7 @@ import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiOperation,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import { RolCuenta } from '@prisma/client';
@@ -40,7 +42,43 @@ import { EgresadosService } from './egresados.service';
 export class EgresadosController {
   constructor(private readonly egresadosService: EgresadosService) {}
 
-  // Perfil propio: va antes de ':id'
+  // Rutas fijas: van antes de ':id'
+
+  @Get('accesos-pendientes')
+  @SoloPersonal()
+  @ApiTags('HU-01 · Registrar egresado')
+  @ApiOperation({
+    summary: 'Cuántos egresados ya cargados no tienen cuenta o no han ingresado nunca',
+    description:
+      'sin_cuenta: tienen correo pero no cuenta (se cargaron antes de la contraseña temporal). ' +
+      'sin_ingresar: tienen cuenta pero no han cambiado su contraseña temporal. sin_correo: no se les puede enviar.',
+  })
+  accesosPendientes() {
+    return this.egresadosService.accesosPendientes();
+  }
+
+  @Post('accesos-pendientes/enviar')
+  @HttpCode(200)
+  @SoloPersonal()
+  @ApiTags('HU-01 · Registrar egresado')
+  @ApiQuery({
+    name: 'incluir_sin_ingresar',
+    required: false,
+    type: Boolean,
+    description: 'true = también a los que tienen cuenta y no han ingresado (se les genera una contraseña nueva)',
+  })
+  @ApiOperation({
+    summary: 'Enviar la contraseña temporal a todos los egresados pendientes',
+    description: 'Devuelve cuántos se enviaron y la lista de los que fallaron con el motivo.',
+  })
+  enviarAccesosPendientes(
+    @UsuarioActual() usuario: UsuarioToken,
+    @Query('incluir_sin_ingresar', new ParseBoolPipe({ optional: true })) incluirSinIngresar = false,
+  ) {
+    return this.egresadosService.enviarAccesosPendientes(usuario, incluirSinIngresar);
+  }
+
+  // Perfil propio
 
   @Get('me')
   @Roles(RolCuenta.EGRESADO)

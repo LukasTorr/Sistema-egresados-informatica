@@ -15,7 +15,7 @@ const ESPERA_REENVIO_SEG = 60;
   selector: 'app-recuperar-clave',
   standalone: true,
   imports: [ReactiveFormsModule, RouterLink],
-  styleUrls: ['../register/register.component.css'],
+  styleUrls: ['./recuperar-clave.component.css'],
   styles: `
     .alert--ok { background: #e8f5ee; border: 1px solid #9fd3b4; color: #1d6b3f; }
     .codigo { font-size: 1.4rem; letter-spacing: 0.5rem; text-align: center; font-variant-numeric: tabular-nums; }
