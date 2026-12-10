@@ -75,6 +75,18 @@ export class CrearOfertaDto {
   @IsEmail({}, { message: 'El correo de contacto no es válido' })
   @MaxLength(150)
   correo_contacto?: string;
+
+  @ApiPropertyOptional({ default: false, description: 'Emite notificación a todos los egresados al publicar' })
+  @IsOptional()
+  @IsBoolean()
+  notificar?: boolean;
+
+  @ApiPropertyOptional({ description: 'Mensaje que se mostrará en la notificación (si se omite, se usa la descripción/título)' })
+  @IsOptional()
+  @Recortar()
+  @IsString()
+  @MaxLength(2000)
+  mensaje_notificacion?: string;
 }
 
 export class ActualizarOfertaDto extends PartialType(CrearOfertaDto) {

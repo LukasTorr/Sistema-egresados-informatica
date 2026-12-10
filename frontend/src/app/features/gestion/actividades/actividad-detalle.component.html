@@ -17,15 +17,95 @@
         · {{ a.cupo ? 'Cupo ' + a.cupo : 'Sin límite de cupo' }}
       </p>
     </div>
-    @if (confirmandoEliminar()) {
-      <div class="acciones">
+    <div class="acciones">
+      <button type="button" class="btn btn--outline" (click)="editandoActividad.set(!editandoActividad())">
+        {{ editandoActividad() ? 'Cerrar edición' : 'Editar actividad y sesiones' }}
+      </button>
+      @if (confirmandoEliminar()) {
         <button type="button" class="btn btn--outline" (click)="confirmandoEliminar.set(false)">Cancelar</button>
         <button type="button" class="btn btn--danger" (click)="eliminarActividad()">Sí, eliminar actividad</button>
-      </div>
-    } @else {
-      <button type="button" class="btn btn--outline" (click)="confirmandoEliminar.set(true)">Eliminar</button>
-    }
+      } @else {
+        <button type="button" class="btn btn--outline" (click)="confirmandoEliminar.set(true)">Eliminar</button>
+      }
+    </div>
   </header>
+
+  @if (editandoActividad()) {
+    <form [formGroup]="formActividad" (ngSubmit)="guardarActividad()" novalidate>
+      <section class="card">
+        <h2 class="card__title">Editar actividad y sesiones</h2>
+        <div class="row row--2">
+          <div class="field">
+            <label for="actividad-nombre">Nombre</label>
+            <input id="actividad-nombre" type="text" formControlName="nombre" maxlength="150" />
+          </div>
+          <div class="field">
+            <label for="actividad-tipo">Tipo</label>
+            <select id="actividad-tipo" formControlName="tipo">
+              @for (t of tipos; track t.valor) { <option [value]="t.valor">{{ t.etiqueta }}</option> }
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="actividad-objetivo">Objetivo</label>
+          <textarea id="actividad-objetivo" rows="3" formControlName="objetivo"></textarea>
+        </div>
+        <div class="row row--2">
+          <div class="field">
+            <label for="actividad-descripcion">Descripción</label>
+            <textarea id="actividad-descripcion" rows="3" formControlName="descripcion"></textarea>
+          </div>
+          <div class="field">
+            <label for="actividad-cupo">Cupo máximo</label>
+            <input id="actividad-cupo" type="number" min="1" formControlName="cupo" />
+          </div>
+        </div>
+
+        <div class="head--fila">
+          <div>
+            <h3 class="card__title">Sesiones</h3>
+            <p class="texto-suave">No se puede quitar una sesión con registros de asistencia.</p>
+          </div>
+          <button type="button" class="btn btn--outline" (click)="agregarSesion()">+ Agregar sesión</button>
+        </div>
+        <div formArrayName="sesiones">
+          @for (control of sesionesFormulario.controls; track $index; let i = $index) {
+            <div class="sesion-form" [formGroupName]="i">
+              <div class="head--fila">
+                <strong>Sesión {{ i + 1 }}</strong>
+                @if (sesionesFormulario.length > 1) {
+                  <button type="button" class="btn-tabla btn-tabla--peligro" (click)="quitarSesion(i)">Quitar sesión</button>
+                }
+              </div>
+              <div class="row row--2">
+                <div class="field">
+                  <label [for]="'edita-titulo-' + i">Nombre</label>
+                  <input [id]="'edita-titulo-' + i" type="text" formControlName="titulo" maxlength="150" />
+                </div>
+                <div class="field">
+                  <label [for]="'edita-lugar-' + i">Lugar</label>
+                  <input [id]="'edita-lugar-' + i" type="text" formControlName="lugar" maxlength="150" />
+                </div>
+              </div>
+              <div class="row row--2">
+                <div class="field">
+                  <label [for]="'edita-inicio-' + i">Inicio</label>
+                  <input [id]="'edita-inicio-' + i" type="datetime-local" formControlName="fecha_inicio" />
+                </div>
+                <div class="field">
+                  <label [for]="'edita-termino-' + i">Término</label>
+                  <input [id]="'edita-termino-' + i" type="datetime-local" formControlName="fecha_termino" />
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+        <div class="acciones">
+          <button type="submit" class="btn btn--primary" [disabled]="formActividad.invalid">Guardar actividad</button>
+        </div>
+      </section>
+    </form>
+  }
 
   <section class="card">
     <h2 class="card__title">Objetivo</h2>
@@ -35,9 +115,8 @@
     }
   </section>
 
-  <!-- Asistencia -->
   <section class="card">
-    <h2 class="card__title">Asistencia</h2>
+    <h2 class="card__title">Asistencia por sesión</h2>
     <div class="metricas">
       <div class="metrica">
         <p class="metrica__label">Inscritos</p>
@@ -53,67 +132,72 @@
       </div>
     </div>
 
-    <div class="codigo">
-      <div>
-        <p class="metrica__label">Código de asistencia</p>
-        <p class="codigo__valor">{{ a.codigo_asistencia ?? '—' }}</p>
-      </div>
-      <p class="texto-suave codigo__texto">
-        Muéstralo durante la actividad (por ejemplo, proyectado en pantalla). Cada egresado lo ingresa en
-        <strong>Actividades</strong> desde su cuenta y su asistencia queda registrada automáticamente. Sirve desde
-        una hora antes del inicio hasta el término.
-      </p>
-      <button type="button" class="btn-tabla" (click)="regenerarCodigo()">Generar otro código</button>
-    </div>
-
-    <form class="fila-rut" [formGroup]="formAsistencia" (ngSubmit)="registrarAsistencia()" novalidate>
-      <div class="field" [class.field--error]="formAsistencia.controls.rut.touched && formAsistencia.controls.rut.invalid">
-        <label for="rut">O registrar asistencia por RUT</label>
-        <input id="rut" type="text" formControlName="rut" placeholder="12.345.678-9" (input)="onRutInput($event)" />
-      </div>
-      <button type="submit" class="btn btn--primary">Marcar asistencia</button>
-      <button type="button" class="btn btn--outline" (click)="descargarLista()" [disabled]="!a.asistencias.length">
-        Descargar lista (CSV)
-      </button>
-    </form>
-
-    <div class="tabla-wrap">
-      <table class="tabla">
-        <thead>
-          <tr>
-            <th>Egresado</th>
-            <th>RUT</th>
-            <th>Egreso</th>
-            <th>Estado</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of a.asistencias; track r.id_asistencia) {
-            <tr>
-              <td>{{ nombre(r.egresado) }}</td>
-              <td>{{ r.egresado.rut }}</td>
-              <td>{{ r.egresado.anio_egreso ?? '—' }}</td>
-              <td>
-                @if (r.asistio) {
-                  <span class="estado">Asistió</span>
-                } @else {
-                  <span class="estado estado--pendiente">Inscrito</span>
-                }
-              </td>
-              <td class="tabla__accion">
-                <button type="button" class="btn-tabla" (click)="alternarAsistencia(r)">
-                  {{ r.asistio ? 'Marcar ausente' : 'Marcar presente' }}
-                </button>
-                <button type="button" class="btn-tabla btn-tabla--peligro" (click)="quitar(r)">Quitar</button>
-              </td>
-            </tr>
-          } @empty {
-            <tr><td colspan="5" class="tabla__vacia">Aún no hay inscritos ni asistentes.</td></tr>
+    @if (sesionActual(); as sesion) {
+      <div class="field">
+        <label for="sesion-asistencia">Sesión</label>
+        <select id="sesion-asistencia" [value]="sesion.id_sesion" (change)="seleccionarSesion($event)">
+          @for (item of a.sesiones; track item.id_sesion) {
+          <option [value]="item.id_sesion">
+            {{ item.titulo }} · {{ fechaHora(item.fecha_inicio) }}
+            @if (item.fecha_termino) { – {{ fechaHora(item.fecha_termino) }} }
+          </option>
           }
-        </tbody>
-      </table>
-    </div>
+        </select>
+      </div>
+
+      <div class="codigo">
+        <div>
+          <p class="metrica__label">Código · {{ sesion.titulo }}</p>
+          <p class="codigo__valor">{{ sesion.codigo_asistencia }}</p>
+        </div>
+        <p class="texto-suave codigo__texto">
+          Este código registra asistencia solo para esta sesión. Es válido desde una hora antes de su inicio hasta el término.
+        </p>
+        <button type="button" class="btn-tabla" (click)="regenerarCodigo()">Generar otro código</button>
+      </div>
+
+      <form class="fila-rut" [formGroup]="formAsistencia" (ngSubmit)="registrarAsistencia()" novalidate>
+        <div class="field" [class.field--error]="formAsistencia.controls.rut.touched && formAsistencia.controls.rut.invalid">
+          <label for="rut">Registrar asistencia por RUT en esta sesión</label>
+          <input id="rut" type="text" formControlName="rut" placeholder="12.345.678-9" (input)="onRutInput($event)" />
+        </div>
+        <button type="submit" class="btn btn--primary">Marcar asistencia</button>
+        <button type="button" class="btn btn--outline" (click)="descargarLista()" [disabled]="!a.inscripciones.length">
+          Descargar lista (CSV)
+        </button>
+      </form>
+
+      <div class="tabla-wrap">
+        <table class="tabla">
+          <thead>
+            <tr><th>Egresado</th><th>RUT</th><th>Egreso</th><th>Estado en esta sesión</th><th></th></tr>
+          </thead>
+          <tbody>
+            @for (r of asistentesSesion(); track r.id_egresado) {
+              <tr>
+                <td>{{ nombre(r.egresado) }}</td>
+                <td>{{ r.egresado.rut }}</td>
+                <td>{{ r.egresado.anio_egreso ?? '—' }}</td>
+                <td>
+                  @if (r.asistio) { <span class="estado">Asistió</span> }
+                  @else { <span class="estado estado--pendiente">Sin asistencia</span> }
+                </td>
+                <td class="tabla__accion">
+                  <button type="button" class="btn-tabla" (click)="alternarAsistencia(r)">
+                    {{ r.asistio ? 'Marcar ausente' : 'Marcar presente' }}
+                  </button>
+                  <button type="button" class="btn-tabla btn-tabla--peligro" (click)="quitar(r)">Quitar inscripción</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="tabla__vacia">Aún no hay personas inscritas.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="texto-suave">Esta actividad todavía no tiene sesiones.</p>
+    }
   </section>
 
   <!-- Encuestas -->

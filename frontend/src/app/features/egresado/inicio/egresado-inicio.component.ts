@@ -1,12 +1,68 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 
 import { RouterLink } from '@angular/router';
 
-import { API_URL } from '../../../core/api';
+import { API_URL, mensajeError } from '../../../core/api';
 import { Actividad, fechaHora } from '../../gestion/actividades/actividades.model';
 import { AuthService } from '../../../core/services/auth.service';
+import { NotificacionesService, TipoDestinoNotificacion } from '../../../core/services/notificaciones.service';
 import { Oferta, PaginaOfertas, etiquetaTipoOferta, fechaPlazo } from '../../gestion/ofertas/ofertas.model';
+
+interface EncuestaInicio {
+  id_encuesta: number;
+  titulo: string;
+  descripcion: string | null;
+  modalidad: 'PLATAFORMA' | 'FORMS';
+  url_forms: string | null;
+  respondida: boolean;
+  disponible_para_responder: boolean;
+  actividad: { id_actividad: number; nombre: string } | null;
+  _count: { preguntas: number };
+}
+
+interface PerfilActualizacion {
+  ultima_actualizacion_situacion_laboral: string | null;
+}
+
+interface ComunicacionInicio {
+  id: number;
+  titulo: string;
+  meta: string;
+  texto: string;
+  tipo_destino: TipoDestinoNotificacion;
+  id_destino: number | null;
+}
+
+interface ComunicacionApiInicio {
+  id_comunicacion: number;
+  titulo: string;
+  contenido: string;
+  fecha_publicacion: string;
+  tipo_destino: TipoDestinoNotificacion;
+  id_destino: number | null;
+  funcionario: { nombres: string; apellido_paterno: string } | null;
+}
+
+function mesesCompletosDesde(fechaIso: string): number | null {
+  const fecha = new Date(fechaIso);
+  if (Number.isNaN(fecha.getTime())) return null;
+
+  const ahora = new Date();
+  let meses = (ahora.getFullYear() - fecha.getFullYear()) * 12 + ahora.getMonth() - fecha.getMonth();
+  const ultimoDiaMesAniversario = new Date(fecha.getFullYear(), fecha.getMonth() + meses + 1, 0).getDate();
+  const aniversario = new Date(
+    fecha.getFullYear(),
+    fecha.getMonth() + meses,
+    Math.min(fecha.getDate(), ultimoDiaMesAniversario),
+    fecha.getHours(),
+    fecha.getMinutes(),
+    fecha.getSeconds(),
+    fecha.getMilliseconds(),
+  );
+  if (ahora < aniversario) meses--;
+  return Math.max(meses, 0);
+}
 
 @Component({
   selector: 'app-egresado-inicio',
@@ -18,17 +74,69 @@ import { Oferta, PaginaOfertas, etiquetaTipoOferta, fechaPlazo } from '../../ges
       Novedades del Departamento de Ingeniería en Computación e Informática
     </p>
 
-    <div class="banner">
-      <div>
-        <p class="banner__titulo">
-          Tu situación laboral no se actualiza hace 7 meses
-        </p>
+    @if (mostrarAvisoSituacion()) {
+      <div class="banner">
+        <div>
+          <p class="banner__titulo">
+            Tu situación laboral no se actualiza hace {{ mesesDesdeSituacion() }}
+            {{ mesesDesdeSituacion() === 1 ? 'mes' : 'meses' }}.
+          </p>
         <p class="banner__texto">
           Mantener tu perfil al día ayuda a la carrera en su proceso de
           acreditación y te permite recibir ofertas pertinentes.
         </p>
+        </div>
+        <a routerLink="/egresado/perfil" class="boton">Actualizar perfil</a>
       </div>
-    </div>
+    }
+
+    @if (errorActualizacionSituacion()) {
+      <div class="alert alert--error" role="alert">{{ errorActualizacionSituacion() }}</div>
+    }
+
+    <section class="card encuestas">
+      <div class="card__fila">
+        <div>
+          <h2 class="card__titulo">Encuestas pendientes y disponibles</h2>
+          <p class="card__descripcion">Responde encuestas internas o abre el formulario externo.</p>
+        </div>
+        <a routerLink="/egresado/encuestas" class="enlace">Ver todas →</a>
+      </div>
+      @if (errorEncuestas()) {
+        <div class="alert alert--error" role="alert">{{ errorEncuestas() }}</div>
+      }
+      <ul class="lista">
+        @for (e of encuestasPendientes(); track e.id_encuesta) {
+          <li class="item">
+            <p class="item__titulo">{{ e.titulo }}</p>
+            <p class="item__meta">
+              @if (e.actividad) { {{ e.actividad.nombre }} · }
+              @if (e.modalidad === 'FORMS') { Google Forms }
+              @else { Plataforma · {{ e._count.preguntas }} pregunta(s) }
+            </p>
+            @if (e.descripcion) { <p class="item__texto">{{ e.descripcion }}</p> }
+            @if (e.modalidad === 'FORMS' && e.url_forms) {
+              <a class="boton boton--secundario" [href]="e.url_forms" target="_blank" rel="noopener">
+                Abrir Google Forms
+              </a>
+              <p class="item__meta">Las respuestas se registran en Google Forms, no en esta plataforma.</p>
+            } @else if (e.modalidad === 'FORMS') {
+              <p class="item__meta">El formulario externo no tiene un enlace disponible.</p>
+            } @else if (!e.disponible_para_responder) {
+              <p class="item__meta" role="status">Disponible para responder al finalizar la actividad.</p>
+            } @else {
+              <a class="boton" [routerLink]="['/egresado/encuestas', e.id_encuesta]">Responder</a>
+            }
+          </li>
+        } @empty {
+          <li class="item">
+            <p class="item__texto">
+              {{ cargandoEncuestas() ? 'Cargando encuestas…' : 'No tienes encuestas pendientes por ahora.' }}
+            </p>
+          </li>
+        }
+      </ul>
+    </section>
 
     @for (a of encuentros(); track a.id_actividad) {
       <article class="card encuentro">
@@ -57,9 +165,12 @@ import { Oferta, PaginaOfertas, etiquetaTipoOferta, fechaPlazo } from '../../ges
         </div>
         <ul class="lista">
           @for (o of ofertas(); track o.id_oferta) {
-            <li class="item">
-              <p class="item__titulo">{{ o.titulo }}</p>
-              <p class="item__meta">{{ etiquetaTipoOferta(o.tipo) }} · {{ o.empresa }} · postula hasta el {{ fechaPlazo(o.fecha_cierre) }}</p>
+            <li class="item item--clicable">
+              <a class="item__accion" [routerLink]="['/egresado/notificaciones/oferta', o.id_oferta]">
+                <span class="item__titulo">{{ o.titulo }}</span>
+                <span class="item__meta">{{ etiquetaTipoOferta(o.tipo) }} · {{ o.empresa }} · postula hasta el {{ fechaPlazo(o.fecha_cierre) }}</span>
+                <span class="item__abrir">Abrir detalle →</span>
+              </a>
             </li>
           }
         </ul>
@@ -68,12 +179,21 @@ import { Oferta, PaginaOfertas, etiquetaTipoOferta, fechaPlazo } from '../../ges
 
     <article class="card">
       <h2 class="card__titulo">Comunicaciones del departamento</h2>
+      <p class="card__descripcion">
+        Avisos publicados. La campanita reúne los avisos recientes y señala cuáles aún no has revisado.
+      </p>
+      @if (notificaciones.error()) {
+        <div class="alert alert--error" role="alert">{{ notificaciones.error() }}</div>
+      }
       <ul class="lista">
         @for (c of comunicaciones(); track c.id) {
-          <li class="item">
-            <p class="item__titulo">{{ c.titulo }}</p>
-            <p class="item__meta">{{ c.meta }}</p>
-            <p class="item__texto">{{ c.texto }}</p>
+          <li class="item item--clicable">
+            <button type="button" class="item__accion" (click)="abrirComunicacion(c)">
+              <span class="item__titulo">{{ c.titulo }}</span>
+              <span class="item__meta">{{ c.meta }}</span>
+              <span class="item__texto">{{ c.texto }}</span>
+              <span class="item__abrir">Abrir aviso o destino →</span>
+            </button>
           </li>
         } @empty {
           <li class="item"><p class="item__texto">No tienes comunicaciones por ahora.</p></li>
@@ -99,6 +219,11 @@ import { Oferta, PaginaOfertas, etiquetaTipoOferta, fechaPlazo } from '../../ges
         border-radius: 12px;
         padding: 18px 22px;
         margin-bottom: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
       }
       .banner__titulo {
         font-weight: 700;
@@ -122,6 +247,11 @@ import { Oferta, PaginaOfertas, etiquetaTipoOferta, fechaPlazo } from '../../ges
         color: var(--p-ink);
         margin: 0 0 14px;
       }
+      .card__descripcion {
+        font-size: 0.84rem;
+        color: var(--p-muted);
+        margin: -6px 0 14px;
+      }
       .lista {
         list-style: none;
         margin: 0;
@@ -135,12 +265,30 @@ import { Oferta, PaginaOfertas, etiquetaTipoOferta, fechaPlazo } from '../../ges
         border-radius: 10px;
         padding: 14px 16px;
       }
+      .item--clicable { padding: 0; }
+      .item__accion {
+        display: block;
+        width: 100%;
+        padding: 14px 16px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .item__accion:focus-visible { outline: 2px solid var(--p-link); outline-offset: 2px; }
+      .item__accion:hover .item__abrir { text-decoration: underline; }
       .item__titulo {
+        display: block;
         font-weight: 700;
         color: var(--p-ink);
         margin: 0;
       }
       .item__meta {
+        display: block;
         font-size: 0.75rem;
         color: var(--p-muted);
         margin: 2px 0 6px;
@@ -183,6 +331,8 @@ import { Oferta, PaginaOfertas, etiquetaTipoOferta, fechaPlazo } from '../../ges
       .ofertas {
         margin-bottom: 18px;
       }
+      .encuestas { margin-bottom: 18px; }
+      .encuestas .boton { margin-top: 6px; }
       .card__fila {
         display: flex;
         justify-content: space-between;
@@ -195,9 +345,17 @@ import { Oferta, PaginaOfertas, etiquetaTipoOferta, fechaPlazo } from '../../ges
         text-decoration: none;
       }
       .item__texto {
+        display: block;
         font-size: 0.86rem;
         color: var(--p-ink);
         margin: 0;
+      }
+      .item__abrir {
+        display: block;
+        margin-top: 8px;
+        color: var(--p-link);
+        font-size: 0.78rem;
+        font-weight: 700;
       }
     `,
   ],
@@ -206,9 +364,18 @@ export class EgresadoInicioComponent {
   readonly auth = inject(AuthService);
 
   private readonly http = inject(HttpClient);
+  readonly notificaciones = inject(NotificacionesService);
 
-  readonly comunicaciones = signal<{ id: number; titulo: string; meta: string; texto: string }[]>([]);
+  readonly comunicaciones = signal<ComunicacionInicio[]>([]);
   readonly encuentros = signal<Actividad[]>([]);
+  readonly encuestasPendientes = signal<EncuestaInicio[]>([]);
+  readonly cargandoEncuestas = signal(true);
+  readonly errorEncuestas = signal<string | null>(null);
+  readonly errorActualizacionSituacion = signal<string | null>(null);
+  readonly mesesDesdeSituacion = signal<number | null>(null);
+  readonly mostrarAvisoSituacion = computed(
+    () => (this.mesesDesdeSituacion() ?? 0) >= 6,
+  );
   readonly fechaHora = fechaHora;
   readonly ofertas = signal<Oferta[]>([]);
   readonly etiquetaTipoOferta = etiquetaTipoOferta;
@@ -221,7 +388,30 @@ export class EgresadoInicioComponent {
     this.http
       .get<Actividad[]>(`${API_URL}/actividades`, { params: { proximas: true } })
       .subscribe((lista) => this.encuentros.set(lista.filter((a) => a.tipo === 'ENCUENTRO_EGRESADOS')));
-    this.http.get<{ datos: any[] }>(`${API_URL}/comunicaciones/mis-comunicaciones`).subscribe({
+    this.http.get<EncuestaInicio[]>(`${API_URL}/encuestas`).subscribe({
+      next: (lista) => {
+        this.encuestasPendientes.set(lista.filter((encuesta) => !encuesta.respondida));
+        this.cargandoEncuestas.set(false);
+      },
+      error: (err) => {
+        this.errorEncuestas.set(mensajeError(err, 'No fue posible cargar las encuestas pendientes.'));
+        this.cargandoEncuestas.set(false);
+      },
+    });
+    this.http.get<PerfilActualizacion>(`${API_URL}/egresados/me`).subscribe({
+      next: (perfil) => {
+        this.mesesDesdeSituacion.set(
+          perfil.ultima_actualizacion_situacion_laboral
+            ? mesesCompletosDesde(perfil.ultima_actualizacion_situacion_laboral)
+            : null,
+        );
+      },
+      error: (err) =>
+        this.errorActualizacionSituacion.set(
+          mensajeError(err, 'No fue posible consultar la fecha de actualización laboral.'),
+        ),
+    });
+    this.http.get<{ datos: ComunicacionApiInicio[] }>(`${API_URL}/comunicaciones/mis-comunicaciones`).subscribe({
       next: (res) =>
         this.comunicaciones.set(
           res.datos.map((c) => ({
@@ -231,8 +421,14 @@ export class EgresadoInicioComponent {
               c.funcionario ? `${c.funcionario.nombres} ${c.funcionario.apellido_paterno}` : 'Secretaría DICI'
             }`,
             texto: c.contenido,
+            tipo_destino: c.tipo_destino,
+            id_destino: c.id_destino,
           })),
         ),
     });
+  }
+
+  abrirComunicacion(c: ComunicacionInicio): void {
+    this.notificaciones.navegarDestino(c.tipo_destino, c.id_destino, c.id);
   }
 }

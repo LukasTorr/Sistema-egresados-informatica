@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Observable, forkJoin, of } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 
 import { API_URL, mensajeError } from '../../../core/api';
 import { fechaLarga } from '../../../core/formato';
@@ -39,6 +39,15 @@ interface Egresado {
   telefonos: Telefono[];
   situaciones: Situacion[];
 }
+
+interface SolicitudPerfil {
+  etiqueta: string;
+  solicitud: Observable<unknown>;
+}
+
+type ResultadoGuardado =
+  | { etiqueta: string; exito: true }
+  | { etiqueta: string; exito: false; error: unknown };
 
 @Component({
   selector: 'app-perfil',
@@ -105,7 +114,7 @@ export class PerfilComponent {
     return (correos.find((c) => c.es_principal) ?? correos[0])?.correo ?? '—';
   }
 
-  private cargar(): void {
+  private cargar(alFinalizar?: (exito: boolean) => void): void {
     this.http.get<Egresado>(`${API_URL}/egresados/me`).subscribe({
       next: (e) => {
         this.egresado.set(e);
@@ -124,10 +133,13 @@ export class PerfilComponent {
           cargo: sit?.cargo ?? '',
           rango_sueldo: sit?.rango_sueldo ?? '',
         });
+        alFinalizar?.(true);
       },
       error: (err) => {
         this.cargando.set(false);
-        this.error.set(mensajeError(err, 'No fue posible cargar tu perfil.'));
+        const mensaje = mensajeError(err, 'No fue posible recargar tu perfil desde el servidor.');
+        this.error.update((actual) => [actual, mensaje].filter(Boolean).join(' '));
+        alFinalizar?.(false);
       },
     });
   }
@@ -142,7 +154,7 @@ export class PerfilComponent {
 
     const v = this.form.getRawValue();
     const base = `${API_URL}/egresados/${e.id_egresado}`;
-    const peticiones: Observable<unknown>[] = [];
+    const peticiones: SolicitudPerfil[] = [];
 
     // Los datos de egreso solo se envían mientras el egresado está dentro de su año de edición.
     const egreso = e.puede_editar_egreso
@@ -162,23 +174,25 @@ export class PerfilComponent {
       v.apellido_materno !== (e.apellido_materno ?? '') ||
       v.ciudad_residencia !== (e.ciudad_residencia ?? '')
     ) {
-      peticiones.push(
-        this.http.patch(`${API_URL}/egresados/me`, {
-          apellido_materno: v.apellido_materno || undefined,
-          ciudad_residencia: v.ciudad_residencia || undefined,
-          ...(cambioEgreso ? egreso : {}),
-        }),
-      );
+      peticiones.push({
+        etiqueta: 'datos personales y de egreso',
+        solicitud: this.http.patch(`${API_URL}/egresados/me`, {
+            apellido_materno: v.apellido_materno || undefined,
+            ciudad_residencia: v.ciudad_residencia || undefined,
+            ...(cambioEgreso ? egreso : {}),
+          }),
+      });
     }
 
     const tel = e.telefonos.find((t) => t.es_principal) ?? e.telefonos[0];
     const telefono = v.telefono.trim();
     if (telefono && telefono !== tel?.telefono) {
-      peticiones.push(
-        tel
+      peticiones.push({
+        etiqueta: 'teléfono',
+        solicitud: tel
           ? this.http.patch(`${base}/telefonos/${tel.id_telefono}`, { telefono })
           : this.http.post(`${base}/telefonos`, { telefono, es_principal: true }),
-      );
+      });
     }
 
     const sit = this.situacionActual;
@@ -189,26 +203,60 @@ export class PerfilComponent {
       (sit.cargo ?? '') !== v.cargo ||
       (sit.rango_sueldo ?? '') !== v.rango_sueldo;
     if (cambioSituacion) {
-      peticiones.push(
-        this.http.post(`${base}/situaciones-laborales`, {
+      peticiones.push({
+        etiqueta: 'situación laboral',
+        solicitud: this.http.post(`${base}/situaciones-laborales`, {
           estado_laboral: v.estado_laboral,
           empresa: v.empresa || undefined,
           cargo: v.cargo || undefined,
           rango_sueldo: v.rango_sueldo || undefined,
         }),
-      );
+      });
     }
 
-    const guardado$: Observable<unknown> = peticiones.length ? forkJoin(peticiones) : of(null);
+    const guardado$: Observable<ResultadoGuardado[]> = peticiones.length
+      ? forkJoin(
+          peticiones.map(({ etiqueta, solicitud }) =>
+            solicitud.pipe(
+              map((): ResultadoGuardado => ({ etiqueta, exito: true })),
+              catchError((error: unknown) =>
+                of<ResultadoGuardado>({ etiqueta, exito: false, error }),
+              ),
+            ),
+          ),
+        )
+      : of([]);
     guardado$.subscribe({
-      next: () => {
-        this.guardando.set(false);
-        this.mensajeOk.set(peticiones.length ? 'Perfil actualizado.' : 'No había cambios que guardar.');
-        this.cargar();
-      },
-      error: (err) => {
-        this.guardando.set(false);
-        this.error.set(mensajeError(err, 'No fue posible guardar los cambios.'));
+      next: (resultados) => {
+        const exitosos = resultados.filter(
+          (resultado): resultado is Extract<ResultadoGuardado, { exito: true }> => resultado.exito,
+        );
+        const fallidos = resultados.filter(
+          (resultado): resultado is Extract<ResultadoGuardado, { exito: false }> => !resultado.exito,
+        );
+        if (fallidos.length) {
+          const detalle = fallidos
+            .map(({ etiqueta, error }) => `${etiqueta}: ${mensajeError(error, 'error desconocido')}`)
+            .join(' ');
+          this.error.set(`No se pudo guardar ${fallidos.map((resultado) => resultado.etiqueta).join(', ')}. ${detalle}`);
+        }
+        if (exitosos.length) {
+          this.mensajeOk.set(`Se guardaron cambios en: ${exitosos.map((resultado) => resultado.etiqueta).join(', ')}.`);
+        } else if (!fallidos.length) {
+          this.mensajeOk.set('No había cambios que guardar.');
+        }
+        this.cargar((recargaExitosa) => {
+          if (recargaExitosa) {
+            this.mensajeOk.update((actual) =>
+              actual ? `${actual} Estado recargado desde el servidor.` : actual,
+            );
+          } else if (!recargaExitosa) {
+            this.error.update((actual) =>
+              [actual, 'No fue posible confirmar el estado actualizado del perfil.'].filter(Boolean).join(' '),
+            );
+          }
+          this.guardando.set(false);
+        });
       },
     });
   }

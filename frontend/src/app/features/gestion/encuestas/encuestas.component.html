@@ -102,6 +102,29 @@
         </div>
       }
 
+      <section class="preguntas">
+        <label class="notificacion-check">
+          <input type="checkbox" formControlName="notificar" />
+          <span class="notificacion-check__texto">Emitir notificación al publicar</span>
+        </label>
+        @if (form.controls.notificar.value) {
+          <div class="row row--2">
+            <div class="field">
+              <label for="destinatarios_notificacion">Destinatarios</label>
+              <select id="destinatarios_notificacion" formControlName="destinatarios_notificacion">
+                <option value="TODOS">Todos los egresados</option>
+                <option value="ASISTENTES" [disabled]="!form.controls.id_actividad.value">Asistentes de la actividad</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mensaje_notificacion">Mensaje</label>
+              <textarea id="mensaje_notificacion" rows="3" formControlName="mensaje_notificacion"
+                placeholder="Si se deja vacío, se usará la descripción o el título de la encuesta."></textarea>
+            </div>
+          </div>
+        }
+      </section>
+
       <div class="acciones">
         <button type="submit" class="btn btn--primary" [disabled]="enviando()">
           {{ enviando() ? 'Publicando…' : 'Publicar encuesta' }}
@@ -142,6 +165,9 @@
                 @if (e.fecha_cierre) { <span class="texto-suave">hasta {{ fechaHora(e.fecha_cierre) }}</span> }
               } @else {
                 <span class="estado estado--off">Cerrada</span>
+              }
+              @if (e.modalidad === 'PLATAFORMA' && e.actividad && !e.disponible_para_responder) {
+                <span class="texto-suave" role="status">Disponible para responder al finalizar la actividad</span>
               }
             </td>
             <td class="tabla__accion">

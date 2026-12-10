@@ -4,19 +4,33 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma, RolCuenta, TipoArchivoInforme } from '@prisma/client';
+import { Prisma, RolCuenta, TipoArchivoInforme, TipoDestinoNotificacion } from '@prisma/client';
 import { randomInt, randomUUID } from 'crypto';
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import { extname, join, resolve } from 'path';
 import { UsuarioToken } from '../common/decorators/usuario-actual.decorator';
+import { ComunicacionesService } from '../comunicaciones/comunicaciones.service';
+import {
+  DURACION_POR_DEFECTO_ACTIVIDAD_MS,
+  fechaTerminoActividad,
+} from '../common/utils/actividad';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ActualizarActividadDto,
   CrearActividadDto,
   InformeCierreDto,
   RegistrarAsistenciaDto,
+  SesionActividadDto,
   SubirArchivoInformeDto,
 } from './dto/actividad.dto';
+
+interface DatosSesion {
+  id_sesion?: number;
+  titulo: string;
+  fecha_inicio: Date;
+  fecha_termino: Date | null;
+  lugar: string | null;
+}
 
 const MIME_PERMITIDOS: Record<TipoArchivoInforme, string[]> = {
   INFORME: ['application/pdf'],
@@ -28,7 +42,6 @@ const ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // El código sirve desde una hora antes del inicio hasta el término
 // (o 4 horas después del inicio si la actividad no tiene término).
 const MARGEN_ANTES_MS = 60 * 60 * 1000;
-const DURACION_POR_DEFECTO_MS = 4 * 60 * 60 * 1000;
 
 const SELECT_EGRESADO = {
   id_egresado: true,
@@ -45,6 +58,7 @@ export class ActividadesService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly comunicaciones: ComunicacionesService,
     config: ConfigService,
   ) {
     this.carpeta = resolve(config.get<string>('CARPETA_ARCHIVOS', 'uploads'), 'informes');
@@ -53,19 +67,53 @@ export class ActividadesService {
   // ---------- Actividades ----------
 
   async crear(dto: CrearActividadDto, autor: UsuarioToken) {
-    this.validarFechas(dto.fecha_inicio, dto.fecha_termino);
-    return this.prisma.actividad.create({
+    const sesiones = this.normalizarSesiones(dto);
+    if (sesiones.some((sesion) => sesion.id_sesion !== undefined)) {
+      throw new BadRequestException('No se puede asignar un id_sesion al crear una actividad');
+    }
+    const fechas = this.fechasResumen(sesiones);
+    const codigosReservados = new Set<string>();
+    const creada = await this.prisma.actividad.create({
       data: {
-        ...dto,
-        codigo_asistencia: await this.codigoNuevo(),
-        fecha_inicio: new Date(dto.fecha_inicio),
-        fecha_termino: dto.fecha_termino ? new Date(dto.fecha_termino) : undefined,
+        nombre: dto.nombre,
+        objetivo: dto.objetivo,
+        descripcion: dto.descripcion,
+        tipo: dto.tipo,
+        lugar: fechas.lugar,
+        fecha_inicio: fechas.fecha_inicio,
+        fecha_termino: fechas.fecha_termino,
+        cupo: dto.cupo,
         id_cuenta_autor: autor.sub,
+        sesiones: {
+          create: await Promise.all(
+            sesiones.map(async (sesion) => {
+              const { id_sesion: _id_sesion, ...datosSesion } = sesion;
+              return {
+                ...datosSesion,
+                codigo_asistencia: await this.codigoNuevo(codigosReservados),
+              };
+            }),
+          ),
+        },
       },
+      include: { sesiones: { orderBy: { fecha_inicio: 'asc' } } },
     });
+    if (dto.notificar) {
+      await this.comunicaciones.publicarNotificacionRecurso(
+        {
+          titulo: creada.nombre,
+          contenido: dto.mensaje_notificacion || creada.descripcion || creada.objetivo,
+          tipo_destino: TipoDestinoNotificacion.ACTIVIDAD,
+          id_destino: creada.id_actividad,
+        },
+        autor,
+      );
+    }
+    return { ...creada, codigo_asistencia: creada.sesiones[0]?.codigo_asistencia ?? null };
   }
 
   async listar(usuario: UsuarioToken, soloProximas = false) {
+    const esEgresado = usuario.rol === RolCuenta.EGRESADO;
     const where: Prisma.actividadWhereInput = soloProximas
       ? { OR: [{ fecha_inicio: { gte: new Date() } }, { fecha_termino: { gte: new Date() } }] }
       : {};
@@ -73,80 +121,253 @@ export class ActividadesService {
       where,
       orderBy: { fecha_inicio: soloProximas ? 'asc' : 'desc' },
       include: {
-        _count: { select: { asistencias: true, encuestas: true } },
-        asistencias:
-          usuario.rol === RolCuenta.EGRESADO
-            ? { where: { id_egresado: usuario.id_egresado ?? -1 } }
-            : { where: { asistio: true }, select: { id_asistencia: true } },
+        _count: { select: { inscripciones: true, encuestas: true } },
+        inscripciones: esEgresado
+          ? { where: { id_egresado: usuario.id_egresado ?? -1 }, select: { id_inscripcion: true } }
+          : false,
+        sesiones: {
+          orderBy: { fecha_inicio: 'asc' },
+          select: {
+            id_sesion: true,
+            titulo: true,
+            fecha_inicio: true,
+            fecha_termino: true,
+            lugar: true,
+            codigo_asistencia: !esEgresado,
+            asistencias: esEgresado
+              ? {
+                  where: { id_egresado: usuario.id_egresado ?? -1 },
+                  select: { id_egresado: true, asistio: true },
+                }
+              : { where: { asistio: true }, select: { id_egresado: true, asistio: true } },
+          },
+        },
         informe_cierre: { select: { id_informe: true } },
         encuestas: {
-          where: usuario.rol === RolCuenta.EGRESADO ? { activa: true } : {},
+          where: esEgresado ? { activa: true } : {},
           select: { id_encuesta: true, titulo: true, modalidad: true, url_forms: true, activa: true },
         },
       },
     });
-    return actividades.map(({ asistencias, _count, informe_cierre, codigo_asistencia, encuestas, ...a }) => {
-      const cupos_disponibles = a.cupo == null ? null : Math.max(a.cupo - _count.asistencias, 0);
-      if (usuario.rol === RolCuenta.EGRESADO) {
-        const asistio = (asistencias[0] as any)?.asistio ?? false;
+    return actividades.map(({ inscripciones, sesiones, _count, informe_cierre, encuestas, ...a }) => {
+      const cupos_disponibles = a.cupo == null ? null : Math.max(a.cupo - _count.inscripciones, 0);
+      if (esEgresado) {
+        const sesionesConEstado = sesiones.map(({ asistencias, codigo_asistencia, ...sesion }) => ({
+          ...sesion,
+          asistio: asistencias.some((asistencia) => asistencia.asistio),
+        }));
+        const asistio = sesionesConEstado.some((sesion) => sesion.asistio);
         return {
           ...a,
-          total_inscritos: _count.asistencias,
+          sesiones: sesionesConEstado,
+          total_inscritos: _count.inscripciones,
           cupos_disponibles,
-          inscrito: asistencias.length > 0,
+          inscrito: inscripciones.length > 0,
           asistio,
-          en_curso: this.enVentanaDeAsistencia(a),
-          // HU-09: la encuesta de una actividad es solo para quienes asistieron.
+          en_curso: sesionesConEstado.some((sesion) => this.enVentanaDeAsistencia(sesion)),
           encuestas: asistio ? encuestas : [],
         };
       }
+      const totalAsistentes = new Set(
+        sesiones.flatMap((sesion) => sesion.asistencias.map((asistencia) => asistencia.id_egresado)),
+      ).size;
       return {
         ...a,
+        codigo_asistencia: sesiones[0]?.codigo_asistencia ?? null,
         encuestas,
-        codigo_asistencia,
-        total_inscritos: _count.asistencias,
+        sesiones: sesiones.map(({ asistencias, ...sesion }) => ({
+          ...sesion,
+          total_asistentes: asistencias.length,
+        })),
+        total_inscritos: _count.inscripciones,
         cupos_disponibles,
-        total_asistentes: asistencias.length,
+        total_asistentes: totalAsistentes,
         tiene_informe: !!informe_cierre,
       };
     });
   }
 
-  async obtener(id_actividad: number) {
+  async obtener(id_actividad: number, usuario?: UsuarioToken) {
+    if (usuario?.rol === RolCuenta.EGRESADO) {
+      if (!usuario.id_egresado) throw new BadRequestException('Tu cuenta no está asociada a un egresado');
+      const actividad = await this.prisma.actividad.findUnique({
+        where: { id_actividad },
+        select: {
+          id_actividad: true,
+          nombre: true,
+          objetivo: true,
+          descripcion: true,
+          tipo: true,
+          lugar: true,
+          fecha_inicio: true,
+          fecha_termino: true,
+          cupo: true,
+          sesiones: {
+            orderBy: { fecha_inicio: 'asc' },
+            select: {
+              id_sesion: true,
+              titulo: true,
+              fecha_inicio: true,
+              fecha_termino: true,
+              lugar: true,
+              asistencias: {
+                where: { id_egresado: usuario.id_egresado },
+                select: { asistio: true },
+              },
+            },
+          },
+          inscripciones: {
+            where: { id_egresado: usuario.id_egresado },
+            select: { id_inscripcion: true },
+          },
+        },
+      });
+      if (!actividad) throw new NotFoundException('Actividad no encontrada');
+      const { sesiones, inscripciones, ...datosActividad } = actividad;
+      return {
+        ...datosActividad,
+        inscrito: inscripciones.length > 0,
+        sesiones: sesiones.map(({ asistencias, ...sesion }) => ({
+          ...sesion,
+          asistio: asistencias.some((asistencia) => asistencia.asistio),
+        })),
+      };
+    }
     const actividad = await this.prisma.actividad.findUnique({
       where: { id_actividad },
       include: {
         autor: { select: { correo: true, funcionario: { select: { nombres: true, apellido_paterno: true } } } },
-        asistencias: {
+        inscripciones: {
           include: { egresado: { select: SELECT_EGRESADO } },
           orderBy: { egresado: { apellido_paterno: 'asc' } },
+        },
+        sesiones: {
+          orderBy: { fecha_inicio: 'asc' },
+          include: {
+            asistencias: {
+              include: { egresado: { select: SELECT_EGRESADO } },
+              orderBy: { egresado: { apellido_paterno: 'asc' } },
+            },
+          },
         },
         encuestas: { select: { id_encuesta: true, titulo: true, modalidad: true, url_forms: true, activa: true } },
         informe_cierre: { include: { archivos: { orderBy: { fecha_subida: 'asc' } } } },
       },
     });
     if (!actividad) throw new NotFoundException('Actividad no encontrada');
-    // Actividades creadas antes de que existiera el código de asistencia.
-    if (!actividad.codigo_asistencia) {
-      actividad.codigo_asistencia = (await this.regenerarCodigo(id_actividad)).codigo_asistencia;
-    }
-    return actividad;
+    return {
+      ...actividad,
+      codigo_asistencia: actividad.sesiones[0]?.codigo_asistencia ?? null,
+    };
+  }
+
+  async obtenerSesionEgresado(id_sesion: number, usuario: UsuarioToken) {
+    if (!usuario.id_egresado) throw new BadRequestException('Tu cuenta no está asociada a un egresado');
+    const sesion = await this.prisma.sesion_actividad.findUnique({
+      where: { id_sesion },
+      include: {
+        actividad: {
+          select: { id_actividad: true, nombre: true, objetivo: true, descripcion: true },
+        },
+        asistencias: {
+          where: { id_egresado: usuario.id_egresado },
+          select: { asistio: true },
+        },
+      },
+    });
+    if (!sesion) throw new NotFoundException('Sesión no encontrada');
+    const { asistencias, codigo_asistencia: _codigo, ...datosSesion } = sesion;
+    return { ...datosSesion, asistio: asistencias.some((asistencia) => asistencia.asistio) };
   }
 
   async actualizar(id_actividad: number, dto: ActualizarActividadDto) {
-    const actual = await this.existeOFalla(id_actividad);
-    this.validarFechas(
-      dto.fecha_inicio ?? actual.fecha_inicio.toISOString(),
-      dto.fecha_termino ?? actual.fecha_termino?.toISOString(),
-    );
-    return this.prisma.actividad.update({
-      where: { id_actividad },
-      data: {
-        ...dto,
-        fecha_inicio: dto.fecha_inicio ? new Date(dto.fecha_inicio) : undefined,
-        fecha_termino: dto.fecha_termino ? new Date(dto.fecha_termino) : undefined,
-      },
+    await this.existeOFalla(id_actividad);
+    if (dto.cupo !== undefined) {
+      const inscritos = await this.prisma.inscripcion_actividad.count({ where: { id_actividad } });
+      if (dto.cupo < inscritos) {
+        throw new BadRequestException(`El cupo no puede ser menor que las ${inscritos} inscripciones existentes`);
+      }
+    }
+    let sesiones: DatosSesion[] | undefined;
+    if (dto.sesiones) {
+      sesiones = this.normalizarSesiones(dto);
+    } else if (dto.fecha_inicio || dto.fecha_termino || dto.lugar !== undefined) {
+      const actuales = await this.prisma.sesion_actividad.findMany({
+        where: { id_actividad },
+        orderBy: { fecha_inicio: 'asc' },
+      });
+      sesiones = actuales.map((sesion, indice) => ({
+        id_sesion: sesion.id_sesion,
+        titulo: sesion.titulo,
+        fecha_inicio: indice === 0 && dto.fecha_inicio ? new Date(dto.fecha_inicio) : sesion.fecha_inicio,
+        fecha_termino:
+          indice === 0 && dto.fecha_termino !== undefined
+            ? new Date(dto.fecha_termino)
+            : sesion.fecha_termino,
+        lugar: indice === 0 && dto.lugar !== undefined ? dto.lugar || null : sesion.lugar,
+      }));
+      this.validarSesiones(sesiones);
+    }
+
+    const {
+      sesiones: _sesiones,
+      fecha_inicio: _inicio,
+      fecha_termino: _termino,
+      lugar: _lugar,
+      notificar: _notificar,
+      mensaje_notificacion: _mensaje,
+      ...datos
+    } = dto;
+    const actualizado = await this.prisma.$transaction(async (tx) => {
+      if (sesiones) {
+        const codigosReservados = new Set<string>();
+        const existentes = await tx.sesion_actividad.findMany({
+          where: { id_actividad },
+          include: { _count: { select: { asistencias: true } } },
+        });
+        const idsEnviados = sesiones
+          .map((sesion) => sesion.id_sesion)
+          .filter((id): id is number => id !== undefined);
+        if (new Set(idsEnviados).size !== idsEnviados.length) {
+          throw new BadRequestException('No se puede incluir dos veces la misma sesión');
+        }
+        if (idsEnviados.some((id) => !existentes.some((sesion) => sesion.id_sesion === id))) {
+          throw new BadRequestException('Una de las sesiones no pertenece a esta actividad');
+        }
+        for (const eliminada of existentes.filter((sesion) => !idsEnviados.includes(sesion.id_sesion))) {
+          if (eliminada._count.asistencias) {
+            throw new BadRequestException(
+              `No se puede quitar «${eliminada.titulo}» porque ya tiene registros de asistencia`,
+            );
+          }
+          await tx.sesion_actividad.delete({ where: { id_sesion: eliminada.id_sesion } });
+        }
+        for (const sesion of sesiones) {
+          const { id_sesion, ...datosSesion } = sesion;
+          if (id_sesion) {
+            await tx.sesion_actividad.update({ where: { id_sesion }, data: datosSesion });
+          } else {
+            await tx.sesion_actividad.create({
+              data: {
+                ...datosSesion,
+                id_actividad,
+                codigo_asistencia: await this.codigoNuevo(codigosReservados),
+              },
+            });
+          }
+        }
+      }
+
+      const datosActualizacion: Prisma.actividadUpdateInput = { ...datos };
+      if (sesiones) Object.assign(datosActualizacion, this.fechasResumen(sesiones));
+      return tx.actividad.update({
+        where: { id_actividad },
+        data: datosActualizacion,
+        include: { sesiones: { orderBy: { fecha_inicio: 'asc' } } },
+      });
     });
+    await this.recalcularInforme(id_actividad);
+    return actualizado;
   }
 
   async eliminar(id_actividad: number) {
@@ -175,79 +396,143 @@ export class ActividadesService {
     // Transacción serializable: dos inscripciones simultáneas no pueden superar el cupo.
     await this.prisma.$transaction(
       async (tx) => {
-        if (await tx.asistencia.findUnique({ where: clave })) return;
-        if (actividad.cupo != null && (await tx.asistencia.count({ where: { id_actividad } })) >= actividad.cupo) {
+        if (await tx.inscripcion_actividad.findUnique({ where: clave })) return;
+        if (
+          actividad.cupo != null &&
+          (await tx.inscripcion_actividad.count({ where: { id_actividad } })) >= actividad.cupo
+        ) {
           throw new BadRequestException('No quedan cupos disponibles para esta actividad');
         }
-        await tx.asistencia.create({ data: { id_actividad, id_egresado } });
+        await tx.inscripcion_actividad.create({ data: { id_actividad, id_egresado } });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+    await this.recalcularInforme(id_actividad);
     return { mensaje: 'Inscripción registrada' };
   }
 
   async cancelarInscripcion(id_actividad: number, usuario: UsuarioToken) {
-    const registro = await this.prisma.asistencia.findUnique({
-      where: { id_actividad_id_egresado: { id_actividad, id_egresado: usuario.id_egresado ?? -1 } },
+    const id_egresado = usuario.id_egresado ?? -1;
+    await this.prisma.$transaction(async (tx) => {
+      const registro = await tx.inscripcion_actividad.findUnique({
+        where: { id_actividad_id_egresado: { id_actividad, id_egresado } },
+      });
+      if (!registro) throw new NotFoundException('No estás inscrito en esta actividad');
+      const asistio = await tx.asistencia_actividad.findFirst({
+        where: {
+          id_egresado,
+          asistio: true,
+          sesion: { is: { id_actividad } },
+        },
+      });
+      if (asistio) throw new BadRequestException('Tu asistencia ya fue registrada');
+      await tx.asistencia_actividad.deleteMany({
+        where: { id_egresado, sesion: { is: { id_actividad } } },
+      });
+      await tx.inscripcion_actividad.delete({ where: { id_inscripcion: registro.id_inscripcion } });
     });
-    if (!registro) throw new NotFoundException('No estás inscrito en esta actividad');
-    if (registro.asistio) throw new BadRequestException('Tu asistencia ya fue registrada');
-    await this.prisma.asistencia.delete({ where: { id_asistencia: registro.id_asistencia } });
+    await this.recalcularInforme(id_actividad);
     return { mensaje: 'Inscripción cancelada' };
   }
 
-  // HU-08: el egresado registra su asistencia con el código que se muestra en la actividad.
+  // HU-08: cada código identifica una sesión, no toda la actividad.
   async registrarAsistenciaConCodigo(codigo: string, usuario: UsuarioToken) {
     if (!usuario.id_egresado) throw new BadRequestException('Tu cuenta no está asociada a un egresado');
-    const actividad = await this.prisma.actividad.findUnique({ where: { codigo_asistencia: codigo } });
-    if (!actividad) throw new NotFoundException('El código de asistencia no es válido');
-    if (!this.enVentanaDeAsistencia(actividad)) {
+    const sesion = await this.prisma.sesion_actividad.findUnique({
+      where: { codigo_asistencia: codigo },
+      include: { actividad: true },
+    });
+    if (!sesion) throw new NotFoundException('El código de asistencia no es válido');
+    if (!this.enVentanaDeAsistencia(sesion)) {
       throw new BadRequestException(
-        'La asistencia con código solo se puede registrar mientras la actividad está en curso',
+        'La asistencia con código solo se puede registrar mientras la sesión está en curso',
       );
     }
+    const { actividad, ...datosSesion } = sesion;
     const id_actividad = actividad.id_actividad;
-    await this.prisma.asistencia.upsert({
-      where: { id_actividad_id_egresado: { id_actividad, id_egresado: usuario.id_egresado } },
-      update: { asistio: true },
-      create: { id_actividad, id_egresado: usuario.id_egresado, asistio: true },
-    });
+    await this.prisma.$transaction(
+      async (tx) => {
+        const claveInscripcion = { id_actividad_id_egresado: { id_actividad, id_egresado: usuario.id_egresado! } };
+        const inscrito = await tx.inscripcion_actividad.findUnique({ where: claveInscripcion });
+        if (!inscrito && actividad.cupo != null) {
+          const total = await tx.inscripcion_actividad.count({ where: { id_actividad } });
+          if (total >= actividad.cupo) throw new BadRequestException('No quedan cupos disponibles para esta actividad');
+        }
+        await tx.inscripcion_actividad.upsert({
+          where: claveInscripcion,
+          update: {},
+          create: { id_actividad, id_egresado: usuario.id_egresado! },
+        });
+        await tx.asistencia_actividad.upsert({
+          where: {
+            id_sesion_id_egresado: {
+              id_sesion: datosSesion.id_sesion,
+              id_egresado: usuario.id_egresado!,
+            },
+          },
+          update: { asistio: true },
+          create: {
+            id_sesion: datosSesion.id_sesion,
+            id_egresado: usuario.id_egresado!,
+            asistio: true,
+          },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
     await this.recalcularInforme(id_actividad);
-    return { mensaje: `Asistencia registrada en «${actividad.nombre}»`, id_actividad };
+    return {
+      mensaje: `Asistencia registrada en «${actividad.nombre}», sesión «${datosSesion.titulo}»`,
+      id_actividad,
+      id_sesion: datosSesion.id_sesion,
+    };
   }
 
-  async regenerarCodigo(id_actividad: number) {
-    await this.existeOFalla(id_actividad);
-    const { codigo_asistencia } = await this.prisma.actividad.update({
-      where: { id_actividad },
+  async regenerarCodigo(id_actividad: number, id_sesion?: number) {
+    const sesion = await this.resolverSesion(id_actividad, id_sesion);
+    const { codigo_asistencia } = await this.prisma.sesion_actividad.update({
+      where: { id_sesion: sesion.id_sesion },
       data: { codigo_asistencia: await this.codigoNuevo() },
     });
-    return { codigo_asistencia };
+    return { id_sesion: sesion.id_sesion, codigo_asistencia };
   }
 
-  async registrarAsistencia(id_actividad: number, dto: RegistrarAsistenciaDto) {
-    await this.existeOFalla(id_actividad);
+  async registrarAsistencia(id_actividad: number, dto: RegistrarAsistenciaDto, id_sesion?: number) {
+    const sesion = await this.resolverSesion(id_actividad, id_sesion);
     const egresado = await this.prisma.egresado.findUnique({ where: { rut: dto.rut } });
     if (!egresado) throw new NotFoundException(`No hay un egresado registrado con RUT ${dto.rut}`);
     const asistio = dto.asistio ?? true;
-    const registro = await this.prisma.asistencia.upsert({
-      where: { id_actividad_id_egresado: { id_actividad, id_egresado: egresado.id_egresado } },
-      update: { asistio },
-      create: { id_actividad, id_egresado: egresado.id_egresado, asistio },
-      include: { egresado: { select: SELECT_EGRESADO } },
+    const registro = await this.prisma.$transaction(async (tx) => {
+      await tx.inscripcion_actividad.upsert({
+        where: {
+          id_actividad_id_egresado: { id_actividad, id_egresado: egresado.id_egresado },
+        },
+        update: {},
+        create: { id_actividad, id_egresado: egresado.id_egresado },
+      });
+      return tx.asistencia_actividad.upsert({
+        where: {
+          id_sesion_id_egresado: { id_sesion: sesion.id_sesion, id_egresado: egresado.id_egresado },
+        },
+        update: { asistio },
+        create: { id_sesion: sesion.id_sesion, id_egresado: egresado.id_egresado, asistio },
+        include: { egresado: { select: SELECT_EGRESADO } },
+      });
     });
     await this.recalcularInforme(id_actividad);
     return registro;
   }
 
-  async marcarAsistencia(id_actividad: number, id_egresado: number, asistio: boolean) {
-    const registro = await this.prisma.asistencia.findUnique({
+  async marcarAsistencia(id_actividad: number, id_egresado: number, asistio: boolean, id_sesion?: number) {
+    const sesion = await this.resolverSesion(id_actividad, id_sesion);
+    const inscrito = await this.prisma.inscripcion_actividad.findUnique({
       where: { id_actividad_id_egresado: { id_actividad, id_egresado } },
     });
-    if (!registro) throw new NotFoundException('El egresado no está inscrito en esta actividad');
-    const actualizado = await this.prisma.asistencia.update({
-      where: { id_asistencia: registro.id_asistencia },
-      data: { asistio },
+    if (!inscrito) throw new NotFoundException('El egresado no está inscrito en esta actividad');
+    const actualizado = await this.prisma.asistencia_actividad.upsert({
+      where: { id_sesion_id_egresado: { id_sesion: sesion.id_sesion, id_egresado } },
+      update: { asistio },
+      create: { id_sesion: sesion.id_sesion, id_egresado, asistio },
       include: { egresado: { select: SELECT_EGRESADO } },
     });
     await this.recalcularInforme(id_actividad);
@@ -255,8 +540,16 @@ export class ActividadesService {
   }
 
   async quitarAsistencia(id_actividad: number, id_egresado: number) {
-    const { count } = await this.prisma.asistencia.deleteMany({ where: { id_actividad, id_egresado } });
-    if (!count) throw new NotFoundException('El egresado no está inscrito en esta actividad');
+    const registro = await this.prisma.inscripcion_actividad.findUnique({
+      where: { id_actividad_id_egresado: { id_actividad, id_egresado } },
+    });
+    if (!registro) throw new NotFoundException('El egresado no está inscrito en esta actividad');
+    await this.prisma.$transaction([
+      this.prisma.asistencia_actividad.deleteMany({
+        where: { id_egresado, sesion: { is: { id_actividad } } },
+      }),
+      this.prisma.inscripcion_actividad.delete({ where: { id_inscripcion: registro.id_inscripcion } }),
+    ]);
     await this.recalcularInforme(id_actividad);
     return { mensaje: 'Registro eliminado' };
   }
@@ -340,14 +633,15 @@ export class ActividadesService {
   // ---------- Apoyo ----------
 
   private async totalesAsistencia(id_actividad: number) {
-    // Una sola consulta agrupada en vez de dos conteos.
-    const grupos = await this.prisma.asistencia.groupBy({
-      by: ['asistio'],
-      where: { id_actividad },
-      _count: { _all: true },
-    });
-    const total_asistentes = grupos.find((g) => g.asistio)?._count._all ?? 0;
-    const total_inscritos = grupos.reduce((suma, g) => suma + g._count._all, 0);
+    const [total_inscritos, asistentes] = await Promise.all([
+      this.prisma.inscripcion_actividad.count({ where: { id_actividad } }),
+      this.prisma.asistencia_actividad.findMany({
+        where: { asistio: true, sesion: { is: { id_actividad } } },
+        select: { id_egresado: true },
+        distinct: ['id_egresado'],
+      }),
+    ]);
+    const total_asistentes = asistentes.length;
     const porcentaje = total_inscritos ? (total_asistentes / total_inscritos) * 100 : 0;
     return {
       total_inscritos,
@@ -373,17 +667,95 @@ export class ActividadesService {
   private enVentanaDeAsistencia(a: { fecha_inicio: Date; fecha_termino: Date | null }) {
     const ahora = Date.now();
     const desde = a.fecha_inicio.getTime() - MARGEN_ANTES_MS;
-    const hasta = (a.fecha_termino ?? new Date(a.fecha_inicio.getTime() + DURACION_POR_DEFECTO_MS)).getTime();
+    const hasta = fechaTerminoActividad(a).getTime();
     return ahora >= desde && ahora <= hasta;
   }
 
-  private async codigoNuevo(): Promise<string> {
+  private async codigoNuevo(codigosReservados = new Set<string>()): Promise<string> {
     for (let intento = 0; intento < 10; intento++) {
       const codigo = Array.from({ length: 6 }, () => ALFABETO_CODIGO[randomInt(ALFABETO_CODIGO.length)]).join('');
-      const existe = await this.prisma.actividad.findUnique({ where: { codigo_asistencia: codigo } });
-      if (!existe) return codigo;
+      const existe = await this.prisma.sesion_actividad.findUnique({ where: { codigo_asistencia: codigo } });
+      if (!existe && !codigosReservados.has(codigo)) {
+        codigosReservados.add(codigo);
+        return codigo;
+      }
     }
     throw new BadRequestException('No fue posible generar un código de asistencia, intenta de nuevo');
+  }
+
+  private normalizarSesiones(dto: {
+    sesiones?: SesionActividadDto[];
+    fecha_inicio?: string;
+    fecha_termino?: string;
+    lugar?: string;
+  }): DatosSesion[] {
+    const entradas =
+      dto.sesiones?.length
+        ? dto.sesiones
+        : dto.fecha_inicio
+          ? [
+              {
+                titulo: 'Sesión 1',
+                fecha_inicio: dto.fecha_inicio,
+                fecha_termino: dto.fecha_termino,
+                lugar: dto.lugar,
+              },
+            ]
+          : [];
+    if (!entradas.length) {
+      throw new BadRequestException('La actividad debe incluir al menos una sesión con fecha de inicio');
+    }
+    const sesiones = entradas.map((sesion) => ({
+      id_sesion: sesion.id_sesion,
+      titulo: sesion.titulo.trim(),
+      fecha_inicio: new Date(sesion.fecha_inicio),
+      fecha_termino: sesion.fecha_termino ? new Date(sesion.fecha_termino) : null,
+      lugar: sesion.lugar?.trim() || null,
+    }));
+    this.validarSesiones(sesiones);
+    return sesiones;
+  }
+
+  private validarSesiones(sesiones: DatosSesion[]) {
+    if (!sesiones.length) throw new BadRequestException('La actividad debe tener al menos una sesión');
+    for (const sesion of sesiones) {
+      if (Number.isNaN(sesion.fecha_inicio.getTime())) {
+        throw new BadRequestException(`La fecha de inicio de «${sesion.titulo}» no es válida`);
+      }
+      if (sesion.fecha_termino && sesion.fecha_termino < sesion.fecha_inicio) {
+        throw new BadRequestException(`El término de «${sesion.titulo}» no puede ser anterior a su inicio`);
+      }
+    }
+  }
+
+  private fechasResumen(sesiones: DatosSesion[]) {
+    const ordenadas = [...sesiones].sort((a, b) => a.fecha_inicio.getTime() - b.fecha_inicio.getTime());
+    const fecha_inicio = ordenadas[0].fecha_inicio;
+    const fecha_termino = ordenadas.reduce((ultima, sesion) => {
+      const termino = fechaTerminoActividad(sesion);
+      return termino > ultima ? termino : ultima;
+    }, fechaTerminoActividad(ordenadas[0]));
+    return { fecha_inicio, fecha_termino, lugar: ordenadas[0].lugar };
+  }
+
+  private async resolverSesion(id_actividad: number, id_sesion?: number) {
+    if (id_sesion !== undefined) {
+      const sesion = await this.prisma.sesion_actividad.findUnique({ where: { id_sesion } });
+      if (!sesion || sesion.id_actividad !== id_actividad) {
+        throw new NotFoundException('La sesión no pertenece a esta actividad');
+      }
+      return sesion;
+    }
+    const sesiones = await this.prisma.sesion_actividad.findMany({
+      where: { id_actividad },
+      orderBy: { fecha_inicio: 'asc' },
+      take: 2,
+    });
+    if (!sesiones.length) throw new NotFoundException('La actividad no tiene sesiones');
+    if (sesiones.length > 1) {
+      throw new BadRequestException('Debes especificar la sesión para registrar asistencia');
+    }
+    return sesiones[0];
   }
 
   private async existeOFalla(id_actividad: number) {
@@ -392,9 +764,4 @@ export class ActividadesService {
     return actividad;
   }
 
-  private validarFechas(inicio?: string, termino?: string) {
-    if (inicio && termino && new Date(termino) < new Date(inicio)) {
-      throw new BadRequestException('La fecha de término no puede ser anterior a la de inicio');
-    }
-  }
 }

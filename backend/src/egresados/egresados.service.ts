@@ -5,7 +5,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EstadoLaboral, EstadoPerfil, Prisma, RolCuenta } from '@prisma/client';
+import {
+  EstadoLaboral,
+  EstadoPerfil,
+  ModalidadEncuesta,
+  Prisma,
+  RangoSueldo,
+  RolCuenta,
+} from '@prisma/client';
 import { AuthService } from '../auth/auth.service';
 import { UsuarioToken } from '../common/decorators/usuario-actual.decorator';
 import { generarContrasenaTemporal } from '../common/utils/contrasena-temporal';
@@ -24,6 +31,7 @@ import {
   CAMPOS_EGRESO,
 } from './dto/actualizar-egresado.dto';
 import { CrearEgresadoDto } from './dto/crear-egresado.dto';
+import { FiltroMetricasEgresadosDto } from './dto/filtro-metricas-egresados.dto';
 import { FiltroEgresadosDto } from './dto/filtro-egresados.dto';
 import {
   ActualizarSituacionLaboralDto,
@@ -49,6 +57,26 @@ const CAMPOS_AUDITADOS = [
   'anio_egreso',
   'estado_perfil',
 ] as const;
+
+const ETIQUETAS_ESTADO_LABORAL: Record<EstadoLaboral, string> = {
+  [EstadoLaboral.EMPLEADO]: 'Empleado',
+  [EstadoLaboral.INDEPENDIENTE]: 'Independiente',
+  [EstadoLaboral.DESEMPLEADO]: 'Desempleado',
+  [EstadoLaboral.ESTUDIANDO]: 'Estudiando',
+  [EstadoLaboral.OTRO]: 'Otro',
+};
+
+const ETIQUETAS_RANGO_SUELDO: Record<RangoSueldo, string> = {
+  [RangoSueldo.MENOS_500K]: 'Menos de $500 mil',
+  [RangoSueldo.ENTRE_500K_1M]: '$500 mil a $1 millón',
+  [RangoSueldo.ENTRE_1M_1_5M]: '$1 millón a $1,5 millones',
+  [RangoSueldo.ENTRE_1_5M_2M]: '$1,5 a $2 millones',
+  [RangoSueldo.ENTRE_2M_3M]: '$2 a $3 millones',
+  [RangoSueldo.MAS_3M]: 'Más de $3 millones',
+  [RangoSueldo.NO_INFORMA]: 'No informa',
+};
+
+const LIMITE_ACTIVIDADES_RECIENTES = 12;
 
 type Tx = Prisma.TransactionClient;
 
@@ -323,21 +351,211 @@ export class EgresadosService {
   }
 
   // Panel de Jefatura: cifras reales del directorio (antes eran valores de ejemplo).
-  async metricas() {
+  async metricas(filtro: FiltroMetricasEgresadosDto = {}) {
+    if (
+      filtro.anio_egreso_desde !== undefined &&
+      filtro.anio_egreso_hasta !== undefined &&
+      filtro.anio_egreso_desde > filtro.anio_egreso_hasta
+    ) {
+      throw new BadRequestException('anio_egreso_desde no puede ser mayor que anio_egreso_hasta');
+    }
+
+    const rangoAnioEgreso = {
+      ...(filtro.anio_egreso_desde !== undefined ? { gte: filtro.anio_egreso_desde } : {}),
+      ...(filtro.anio_egreso_hasta !== undefined ? { lte: filtro.anio_egreso_hasta } : {}),
+    };
+    const whereCohorte: Prisma.egresadoWhereInput =
+      Object.keys(rangoAnioEgreso).length > 0 ? { anio_egreso: rangoAnioEgreso } : {};
+    const whereEgresadoConCorreo: Prisma.egresadoWhereInput = {
+      ...whereCohorte,
+      correos: { some: {} },
+    };
+    const whereEgresadoConTelefono: Prisma.egresadoWhereInput = {
+      ...whereCohorte,
+      telefonos: { some: {} },
+    };
+    const whereEgresadoConContacto: Prisma.egresadoWhereInput = {
+      ...whereCohorte,
+      OR: [{ correos: { some: {} } }, { telefonos: { some: {} } }],
+    };
+    const fechaActualizacionDesde = new Date();
+    fechaActualizacionDesde.setFullYear(fechaActualizacionDesde.getFullYear() - 1);
+    const whereActualizadoReciente: Prisma.egresadoWhereInput = {
+      ...whereCohorte,
+      fecha_actualizacion: { gte: fechaActualizacionDesde },
+    };
+    const whereSituacionActual: Prisma.egresadoWhereInput = {
+      ...whereCohorte,
+      situaciones: { some: { es_actual: true } },
+    };
     const conTrabajo = [EstadoLaboral.EMPLEADO, EstadoLaboral.INDEPENDIENTE];
-    const [total, completos, conSituacion, trabajando, participantes, encuestados, informes] =
+    const [
+      total,
+      completos,
+      conSituacion,
+      trabajando,
+      participantes,
+      encuestados,
+      informes,
+      conCorreo,
+      conTelefono,
+      conContacto,
+      perfilesActualizados,
+    ] =
       await this.prisma.$transaction([
-        this.prisma.egresado.count(),
-        this.prisma.egresado.count({ where: { estado_perfil: EstadoPerfil.ACTIVO } }),
-        this.prisma.egresado.count({ where: { situaciones: { some: { es_actual: true } } } }),
+        this.prisma.egresado.count({ where: whereCohorte }),
+        this.prisma.egresado.count({ where: { ...whereCohorte, estado_perfil: EstadoPerfil.ACTIVO } }),
+        this.prisma.egresado.count({ where: whereSituacionActual }),
         this.prisma.egresado.count({
-          where: { situaciones: { some: { es_actual: true, estado_laboral: { in: conTrabajo } } } },
+          where: {
+            ...whereCohorte,
+            situaciones: { some: { es_actual: true, estado_laboral: { in: conTrabajo } } },
+          },
         }),
-        this.prisma.egresado.count({ where: { asistencias: { some: { asistio: true } } } }),
-        this.prisma.egresado.count({ where: { respuestas: { some: {} } } }),
+        this.prisma.egresado.count({
+          where: { ...whereCohorte, asistencias: { some: { asistio: true } } },
+        }),
+        this.prisma.egresado.count({ where: { ...whereCohorte, respuestas: { some: {} } } }),
         this.prisma.informe_cierre.aggregate({ _avg: { porcentaje_asistencia: true }, _count: { _all: true } }),
+        this.prisma.egresado.count({ where: whereEgresadoConCorreo }),
+        this.prisma.egresado.count({ where: whereEgresadoConTelefono }),
+        this.prisma.egresado.count({ where: whereEgresadoConContacto }),
+        this.prisma.egresado.count({ where: whereActualizadoReciente }),
       ]);
     const porcentaje = (parte: number, base: number) => (base ? Math.round((parte / base) * 100) : 0);
+
+    const [gruposEspecialidad, gruposAnio, gruposCiudad] = await Promise.all([
+      this.prisma.egresado.groupBy({
+        by: ['id_especialidad'],
+        _count: { _all: true },
+        where: whereCohorte,
+      }),
+      this.prisma.egresado.groupBy({
+        by: ['anio_egreso'],
+        _count: { _all: true },
+        where: whereCohorte,
+      }),
+      this.prisma.egresado.groupBy({
+        by: ['ciudad_residencia'],
+        _count: { _all: true },
+        where: whereCohorte,
+      }),
+    ]);
+
+    const idsEspecialidad = gruposEspecialidad
+      .map((grupo) => grupo.id_especialidad)
+      .filter((id): id is number => id !== null);
+    const especialidades = await this.prisma.especialidad.findMany({
+      where: { id_especialidad: { in: idsEspecialidad } },
+      select: { id_especialidad: true, nombre: true },
+    });
+    const nombresEspecialidad = new Map(especialidades.map((e) => [e.id_especialidad, e.nombre]));
+    const porEspecialidad = gruposEspecialidad
+      .map((grupo) => ({
+        especialidad: grupo.id_especialidad
+          ? nombresEspecialidad.get(grupo.id_especialidad) ?? 'Sin especialidad'
+          : 'Sin especialidad',
+        cantidad: grupo._count._all,
+      }))
+      .sort((a, b) => b.cantidad - a.cantidad || a.especialidad.localeCompare(b.especialidad));
+
+    const porAnioEgreso = gruposAnio
+      .map((grupo) => ({
+        anio_egreso: grupo.anio_egreso,
+        etiqueta: grupo.anio_egreso === null ? 'Sin especificar' : String(grupo.anio_egreso),
+        cantidad: grupo._count._all,
+      }))
+      .sort((a, b) => {
+        if (a.anio_egreso === null) return b.anio_egreso === null ? 0 : 1;
+        if (b.anio_egreso === null) return -1;
+        return a.anio_egreso - b.anio_egreso;
+      });
+
+    const ciudades = new Map<string, number>();
+    for (const grupo of gruposCiudad) {
+      const ciudad = grupo.ciudad_residencia?.trim() || 'Sin especificar';
+      ciudades.set(ciudad, (ciudades.get(ciudad) ?? 0) + grupo._count._all);
+    }
+    const porCiudad = Array.from(ciudades, ([ciudad, cantidad]) => ({ ciudad, cantidad })).sort(
+      (a, b) => b.cantidad - a.cantidad || a.ciudad.localeCompare(b.ciudad),
+    );
+
+    const estadosLaborales = Object.values(EstadoLaboral);
+    const rangosSueldo = Object.values(RangoSueldo);
+    const [conteosEstadoLaboral, conteosRangoSueldo, sueldosConDato] = await Promise.all([
+      Promise.all(
+        estadosLaborales.map((estado_laboral) =>
+          this.prisma.egresado.count({
+            where: { ...whereCohorte, situaciones: { some: { es_actual: true, estado_laboral } } },
+          }),
+        ),
+      ),
+      Promise.all(
+        rangosSueldo.map((rango_sueldo) =>
+          this.prisma.egresado.count({
+            where: { ...whereCohorte, situaciones: { some: { es_actual: true, rango_sueldo } } },
+          }),
+        ),
+      ),
+      this.prisma.egresado.count({
+        where: {
+          ...whereCohorte,
+          situaciones: {
+            some: { es_actual: true, rango_sueldo: { notIn: [RangoSueldo.NO_INFORMA] } },
+          },
+        },
+      }),
+    ]);
+
+    const actividadesRecientes = await this.prisma.actividad.findMany({
+      where: { fecha_inicio: { lte: new Date() } },
+      orderBy: [{ fecha_inicio: 'desc' }, { id_actividad: 'desc' }],
+      take: LIMITE_ACTIVIDADES_RECIENTES,
+      select: {
+        id_actividad: true,
+        nombre: true,
+        fecha_inicio: true,
+        _count: {
+          select: {
+            inscripciones: {
+              where:
+                Object.keys(rangoAnioEgreso).length > 0
+                  ? { egresado: { is: { anio_egreso: rangoAnioEgreso } } }
+                  : {},
+            },
+          },
+        },
+        sesiones: {
+          select: {
+            asistencias: {
+              where: {
+                asistio: true,
+                ...(Object.keys(rangoAnioEgreso).length
+                  ? { egresado: { is: { anio_egreso: rangoAnioEgreso } } }
+                  : {}),
+              },
+              select: { id_egresado: true },
+            },
+          },
+        },
+        encuestas: {
+          where: { modalidad: ModalidadEncuesta.PLATAFORMA },
+          select: {
+            _count: {
+              select: {
+                respuestas: {
+                  where:
+                    Object.keys(rangoAnioEgreso).length > 0
+                      ? { egresado: { is: { anio_egreso: rangoAnioEgreso } } }
+                      : {},
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
     return {
       total_egresados: total,
       perfiles_completos: completos,
@@ -350,6 +568,67 @@ export class EgresadosService {
       porcentaje_respuesta_encuestas: porcentaje(encuestados, total),
       informes_cierre: informes._count._all,
       asistencia_promedio: Math.round(Number(informes._avg.porcentaje_asistencia ?? 0)),
+      contactabilidad: {
+        total_egresados: total,
+        con_correo: conCorreo,
+        porcentaje_con_correo: porcentaje(conCorreo, total),
+        con_telefono: conTelefono,
+        porcentaje_con_telefono: porcentaje(conTelefono, total),
+        con_dato_contacto: conContacto,
+        porcentaje_con_dato_contacto: porcentaje(conContacto, total),
+        perfiles_actualizados_12_meses: perfilesActualizados,
+        porcentaje_actualizados_12_meses: porcentaje(perfilesActualizados, total),
+      },
+      demografia: {
+        por_especialidad: porEspecialidad,
+        por_anio_egreso: porAnioEgreso,
+        por_ciudad: porCiudad,
+      },
+      empleabilidad: {
+        total_egresados: total,
+        por_estado_actual: [
+          ...estadosLaborales.map((estado_laboral, i) => ({
+            estado_laboral,
+            etiqueta: ETIQUETAS_ESTADO_LABORAL[estado_laboral],
+            cantidad: conteosEstadoLaboral[i],
+            porcentaje: porcentaje(conteosEstadoLaboral[i], total),
+          })),
+          {
+            estado_laboral: null,
+            etiqueta: 'Sin informar',
+            cantidad: Math.max(total - conSituacion, 0),
+            porcentaje: porcentaje(Math.max(total - conSituacion, 0), total),
+          },
+        ],
+      },
+      sueldos: {
+        total_con_situacion_actual: conSituacion,
+        con_dato: sueldosConDato,
+        porcentaje_con_dato: porcentaje(sueldosConDato, conSituacion),
+        sin_dato: Math.max(conSituacion - sueldosConDato, 0),
+        porcentaje_sin_dato: porcentaje(Math.max(conSituacion - sueldosConDato, 0), conSituacion),
+        distribucion_por_rango: rangosSueldo.map((rango_sueldo, i) => ({
+          rango_sueldo,
+          etiqueta: ETIQUETAS_RANGO_SUELDO[rango_sueldo],
+          cantidad: conteosRangoSueldo[i],
+          porcentaje: porcentaje(conteosRangoSueldo[i], conSituacion),
+        })),
+      },
+      participacion: {
+        actividades_recientes: actividadesRecientes.map((actividad) => ({
+          id_actividad: actividad.id_actividad,
+          nombre: actividad.nombre,
+          fecha_inicio: actividad.fecha_inicio,
+          total_inscritos: actividad._count.inscripciones,
+          total_asistentes: new Set(
+            actividad.sesiones.flatMap((sesion) => sesion.asistencias.map((asistencia) => asistencia.id_egresado)),
+          ).size,
+          respuestas_encuestas_internas: actividad.encuestas.reduce(
+            (suma, encuesta) => suma + encuesta._count.respuestas,
+            0,
+          ),
+        })),
+      },
     };
   }
 
@@ -360,10 +639,19 @@ export class EgresadosService {
     });
     if (!egresado) throw new NotFoundException('Egresado no encontrado');
     const limite = limiteEdicionEgreso(egresado.fecha_creacion);
+    const situacionActual = egresado.situaciones.find((situacion) => situacion.es_actual);
+    const movimientoSituacion = situacionActual
+      ? await this.prisma.movimiento_perfil.findFirst({
+          where: { id_egresado, campo: 'situacion_laboral' },
+          orderBy: { fecha: 'desc' },
+          select: { fecha: true },
+        })
+      : null;
     return {
       ...egresado,
       edicion_egreso_hasta: limite,
       puede_editar_egreso: limite > new Date(),
+      ultima_actualizacion_situacion_laboral: movimientoSituacion?.fecha ?? (situacionActual ? egresado.fecha_creacion : null),
     };
   }
 

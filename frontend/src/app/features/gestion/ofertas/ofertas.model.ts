@@ -29,6 +29,7 @@ export interface Oferta {
   origen: OrigenOferta;
   url_postulacion: string | null;
   correo_contacto: string | null;
+  imagen_archivo: string | null;
   activa: boolean;
   vigente: boolean;
   fecha_publicacion: string;

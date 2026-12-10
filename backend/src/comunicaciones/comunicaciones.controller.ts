@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RolCuenta } from '@prisma/client';
 import { Roles, SoloPersonal } from '../common/decorators/roles.decorator';
@@ -6,6 +6,7 @@ import { UsuarioActual, UsuarioToken } from '../common/decorators/usuario-actual
 import { PaginacionDto } from '../common/utils/paginacion.dto';
 import { ComunicacionesService } from './comunicaciones.service';
 import { CrearComunicacionDto } from './dto/crear-comunicacion.dto';
+import { MarcarNotificacionesDto } from './dto/marcar-notificaciones.dto';
 
 @ApiTags('HU-04 · Comunicaciones a egresados')
 @ApiBearerAuth()
@@ -44,6 +45,34 @@ export class ComunicacionesController {
   @ApiOperation({ summary: 'El egresado ve las comunicaciones dirigidas a él' })
   misComunicaciones(@UsuarioActual() usuario: UsuarioToken, @Query() paginacion: PaginacionDto) {
     return this.comunicacionesService.misComunicaciones(usuario, paginacion);
+  }
+
+  @Get('notificaciones')
+  @Roles(RolCuenta.EGRESADO)
+  @ApiOperation({ summary: 'Listar notificaciones persistentes del egresado autenticado' })
+  misNotificaciones(@UsuarioActual() usuario: UsuarioToken, @Query() paginacion: PaginacionDto) {
+    return this.comunicacionesService.misNotificaciones(usuario, paginacion);
+  }
+
+  @Patch('notificaciones/leidas')
+  @Roles(RolCuenta.EGRESADO)
+  @ApiOperation({ summary: 'Marcar las notificaciones visibles como leídas' })
+  marcarVisiblesLeidas(@Body() dto: MarcarNotificacionesDto, @UsuarioActual() usuario: UsuarioToken) {
+    return this.comunicacionesService.marcarNotificacionesLeidas(usuario, dto.ids_notificacion);
+  }
+
+  @Patch('notificaciones/leidas/todas')
+  @Roles(RolCuenta.EGRESADO)
+  @ApiOperation({ summary: 'Marcar todas las notificaciones como leídas' })
+  marcarTodasLeidas(@UsuarioActual() usuario: UsuarioToken) {
+    return this.comunicacionesService.marcarNotificacionesLeidas(usuario);
+  }
+
+  @Patch('notificaciones/:id/leida')
+  @Roles(RolCuenta.EGRESADO)
+  @ApiOperation({ summary: 'Marcar una notificación como leída' })
+  marcarLeida(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioToken) {
+    return this.comunicacionesService.marcarNotificacionLeida(id, usuario);
   }
 
   @Get(':id')

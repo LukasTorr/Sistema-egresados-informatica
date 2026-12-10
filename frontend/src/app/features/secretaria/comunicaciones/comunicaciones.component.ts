@@ -18,6 +18,27 @@ interface Comunicacion {
   anio_egreso_hasta: number | null;
   canal: 'PORTAL' | 'CORREO' | 'PORTAL_Y_CORREO';
   correos_enviados: number;
+  tipo_destino: 'GENERAL' | 'ACTIVIDAD' | 'SESION' | 'OFERTA' | 'ENCUESTA';
+  id_destino: number | null;
+}
+
+type TipoDestino = Comunicacion['tipo_destino'];
+
+interface OpcionDestino {
+  id: number;
+  tipo: TipoDestino;
+  etiqueta: string;
+}
+
+interface RecursoDestino {
+  id_actividad?: number;
+  id_sesion?: number;
+  id_oferta?: number;
+  id_encuesta?: number;
+  nombre?: string;
+  titulo?: string;
+  empresa?: string;
+  sesiones?: { id_sesion: number; titulo: string }[];
 }
 
 function rangoValido(group: AbstractControl): ValidationErrors | null {
@@ -45,6 +66,7 @@ export class ComunicacionesComponent {
   readonly mensajeOk = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly correoHabilitado = signal(false);
+  readonly destinos = signal<OpcionDestino[]>([]);
 
   readonly form = this.fb.nonNullable.group(
     {
@@ -54,6 +76,8 @@ export class ComunicacionesComponent {
       anio_egreso_desde: [''],
       anio_egreso_hasta: [''],
       canal: ['PORTAL'],
+      tipo_destino: ['GENERAL' as TipoDestino],
+      id_destino: [''],
     },
     { validators: rangoValido },
   );
@@ -63,6 +87,7 @@ export class ComunicacionesComponent {
       .get<{ correo_habilitado: boolean }>(`${API_URL}/comunicaciones/canales`)
       .subscribe((c) => this.correoHabilitado.set(c.correo_habilitado));
     this.cargarPublicadas();
+    this.cargarDestinos();
   }
 
   invalido(campo: 'titulo' | 'contenido'): boolean {
@@ -93,6 +118,11 @@ export class ComunicacionesComponent {
     }
 
     const v = this.form.getRawValue();
+    if (v.tipo_destino !== 'GENERAL' && !v.id_destino) {
+      this.error.set('Selecciona el recurso de destino para la notificación.');
+      this.intentoFallido.set(true);
+      return;
+    }
     this.enviando.set(true);
     this.http
       .post<Comunicacion>(`${API_URL}/comunicaciones`, {
@@ -102,6 +132,8 @@ export class ComunicacionesComponent {
         anio_egreso_desde: v.anio_egreso_desde ? Number(v.anio_egreso_desde) : undefined,
         anio_egreso_hasta: v.anio_egreso_hasta ? Number(v.anio_egreso_hasta) : undefined,
         canal: v.canal,
+        tipo_destino: v.tipo_destino,
+        id_destino: v.tipo_destino === 'GENERAL' ? undefined : Number(v.id_destino),
       })
       .subscribe({
         next: (c) => {
@@ -127,5 +159,73 @@ export class ComunicacionesComponent {
         next: (res) => this.publicadas.set(res.datos),
         error: (err) => this.error.set(mensajeError(err, 'No se pudieron cargar las comunicaciones publicadas.')),
       });
+  }
+
+  opcionesDestino(): OpcionDestino[] {
+    const tipo = this.form.controls.tipo_destino.value;
+    return this.destinos().filter((destino) => destino.tipo === tipo);
+  }
+
+  cambiarTipoDestino(tipo: string): void {
+    this.form.controls.tipo_destino.setValue(tipo as TipoDestino);
+    this.form.controls.id_destino.setValue('');
+  }
+
+  private cargarDestinos(): void {
+    this.http.get<RecursoDestino[]>(`${API_URL}/actividades`).subscribe({
+      next: (actividades) =>
+        this.destinos.update((lista) => [
+          ...lista.filter((d) => d.tipo !== 'ACTIVIDAD' && d.tipo !== 'SESION'),
+          ...actividades.flatMap((actividad) => [
+            ...(actividad.id_actividad
+              ? [{
+                  id: actividad.id_actividad,
+                  tipo: 'ACTIVIDAD' as const,
+                  etiqueta: actividad.nombre ?? `Actividad ${actividad.id_actividad}`,
+                }]
+              : []),
+            ...(actividad.sesiones ?? []).map((sesion) => ({
+              id: sesion.id_sesion,
+              tipo: 'SESION' as const,
+              etiqueta: `${actividad.nombre ?? 'Actividad'} · ${sesion.titulo}`,
+            })),
+          ]),
+        ]),
+      error: (err) => this.error.set(mensajeError(err, 'No se pudieron cargar las actividades para los destinos.')),
+    });
+    this.http
+      .get<{ datos: RecursoDestino[] }>(`${API_URL}/ofertas`, { params: { por_pagina: 100, todas: true } })
+      .subscribe({
+        next: (pagina) =>
+          this.destinos.update((lista) => [
+            ...lista.filter((d) => d.tipo !== 'OFERTA'),
+            ...pagina.datos.flatMap((oferta) =>
+              oferta.id_oferta
+                ? [{
+                    id: oferta.id_oferta,
+                    tipo: 'OFERTA' as const,
+                    etiqueta: `${oferta.titulo ?? 'Oferta'} · ${oferta.empresa ?? ''}`,
+                  }]
+                : [],
+            ),
+          ]),
+        error: (err) => this.error.set(mensajeError(err, 'No se pudieron cargar las ofertas para los destinos.')),
+      });
+    this.http.get<RecursoDestino[]>(`${API_URL}/encuestas`).subscribe({
+      next: (encuestas) =>
+        this.destinos.update((lista) => [
+          ...lista.filter((d) => d.tipo !== 'ENCUESTA'),
+          ...encuestas.flatMap((encuesta) =>
+            encuesta.id_encuesta
+              ? [{
+                  id: encuesta.id_encuesta,
+                  tipo: 'ENCUESTA' as const,
+                  etiqueta: encuesta.titulo ?? `Encuesta ${encuesta.id_encuesta}`,
+                }]
+              : [],
+          ),
+        ]),
+      error: (err) => this.error.set(mensajeError(err, 'No se pudieron cargar las encuestas para los destinos.')),
+    });
   }
 }

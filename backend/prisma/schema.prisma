@@ -82,6 +82,14 @@ enum CanalComunicacion {
   PORTAL_Y_CORREO
 }
 
+enum TipoDestinoNotificacion {
+  GENERAL
+  ACTIVIDAD
+  SESION
+  OFERTA
+  ENCUESTA
+}
+
 enum TipoActividad {
   ENCUENTRO_EGRESADOS
   CHARLA
@@ -196,8 +204,10 @@ model egresado {
   telefonos    egresado_telefono[]
   situaciones  situacion_laboral[]
   movimientos  movimiento_perfil[]
-  asistencias  asistencia[]
-  respuestas   respuesta_encuesta[]
+  inscripciones  inscripcion_actividad[]
+  asistencias    asistencia_actividad[]
+  respuestas     respuesta_encuesta[]
+  notificaciones notificacion[]
 
   @@index([apellido_paterno])
   @@index([anio_egreso])
@@ -276,6 +286,7 @@ model oferta_laboral {
   origen            OrigenOferta
   url_postulacion   String?      @db.VarChar(255)
   correo_contacto   String?      @db.VarChar(150)
+  imagen_archivo    String?      @db.VarChar(255)
   activa            Boolean      @default(true)
   fecha_publicacion DateTime     @default(now())
   fecha_cierre      DateTime?    @db.Date
@@ -298,6 +309,8 @@ model comunicacion {
   // Rango de años de egreso de los destinatarios (null = sin límite por ese lado).
   anio_egreso_desde   Int?
   anio_egreso_hasta   Int?
+  tipo_destino        TipoDestinoNotificacion @default(GENERAL)
+  id_destino          Int?
   total_destinatarios Int               @default(0)
   // Correos enviados con éxito cuando el canal incluye CORREO.
   correos_enviados    Int               @default(0)
@@ -306,9 +319,26 @@ model comunicacion {
   funcionario  funcionario?  @relation(fields: [id_funcionario], references: [id_funcionario])
   autor        cuenta        @relation(fields: [id_cuenta_autor], references: [id_cuenta])
   especialidad especialidad? @relation(fields: [id_especialidad], references: [id_especialidad])
+  notificaciones notificacion[]
 
   @@index([fecha_publicacion])
   @@map("comunicacion")
+}
+
+model notificacion {
+  id_notificacion  Int       @id @default(autoincrement())
+  id_comunicacion  Int
+  id_egresado      Int
+  leida            Boolean   @default(false)
+  fecha_lectura    DateTime?
+  fecha_entrega    DateTime  @default(now())
+
+  comunicacion comunicacion @relation(fields: [id_comunicacion], references: [id_comunicacion], onDelete: Cascade)
+  egresado     egresado     @relation(fields: [id_egresado], references: [id_egresado], onDelete: Cascade)
+
+  @@unique([id_comunicacion, id_egresado])
+  @@index([id_egresado, leida, fecha_entrega])
+  @@map("notificacion")
 }
 
 // ---------------------------------------------------------------------
@@ -316,23 +346,22 @@ model comunicacion {
 // ---------------------------------------------------------------------
 
 model actividad {
-  id_actividad      Int           @id @default(autoincrement())
-  id_cuenta_autor   Int
-  nombre            String        @db.VarChar(150)
-  objetivo          String        @db.Text
-  descripcion       String?       @db.Text
-  tipo              TipoActividad
-  lugar             String?       @db.VarChar(150)
-  fecha_inicio      DateTime
-  fecha_termino     DateTime?
+  id_actividad    Int           @id @default(autoincrement())
+  id_cuenta_autor Int
+  nombre          String        @db.VarChar(150)
+  objetivo        String        @db.Text
+  descripcion     String?       @db.Text
+  tipo            TipoActividad
+  lugar           String?       @db.VarChar(150)
+  fecha_inicio    DateTime
+  fecha_termino   DateTime?
   // Máximo de inscritos (null = sin límite).
-  cupo              Int?
-  // Código que el egresado ingresa durante la actividad para registrar su asistencia solo.
-  codigo_asistencia String?       @unique @db.VarChar(8)
-  fecha_creacion    DateTime      @default(now())
+  cupo            Int?
+  fecha_creacion  DateTime      @default(now())
 
-  autor          cuenta          @relation(fields: [id_cuenta_autor], references: [id_cuenta])
-  asistencias    asistencia[]
+  autor          cuenta                  @relation(fields: [id_cuenta_autor], references: [id_cuenta])
+  sesiones       sesion_actividad[]
+  inscripciones  inscripcion_actividad[]
   informe_cierre informe_cierre?
   encuestas      encuesta[]
 
@@ -340,19 +369,49 @@ model actividad {
   @@map("actividad")
 }
 
-// Egresados inscritos en una actividad y si asistieron.
-model asistencia {
-  id_asistencia  Int      @id @default(autoincrement())
+model sesion_actividad {
+  id_sesion         Int       @id @default(autoincrement())
+  id_actividad      Int
+  titulo            String    @db.VarChar(150)
+  fecha_inicio      DateTime
+  fecha_termino     DateTime?
+  lugar             String?   @db.VarChar(150)
+  codigo_asistencia String    @unique @db.VarChar(8)
+
+  actividad   actividad               @relation(fields: [id_actividad], references: [id_actividad], onDelete: Cascade)
+  asistencias asistencia_actividad[]
+
+  @@index([id_actividad, fecha_inicio])
+  @@map("sesion_actividad")
+}
+
+// La inscripción conserva el nivel de actividad aunque esta tenga varias sesiones.
+model inscripcion_actividad {
+  id_inscripcion Int      @id @default(autoincrement())
   id_actividad   Int
   id_egresado    Int
-  asistio        Boolean  @default(false)
   fecha_registro DateTime @default(now())
 
   actividad actividad @relation(fields: [id_actividad], references: [id_actividad], onDelete: Cascade)
   egresado  egresado  @relation(fields: [id_egresado], references: [id_egresado], onDelete: Cascade)
 
   @@unique([id_actividad, id_egresado])
-  @@map("asistencia")
+  @@map("inscripcion_actividad")
+}
+
+// La asistencia se registra de forma independiente para cada sesión.
+model asistencia_actividad {
+  id_asistencia  Int      @id @default(autoincrement())
+  id_sesion      Int
+  id_egresado    Int
+  asistio        Boolean  @default(false)
+  fecha_registro DateTime @default(now())
+
+  sesion   sesion_actividad @relation(fields: [id_sesion], references: [id_sesion], onDelete: Cascade)
+  egresado egresado         @relation(fields: [id_egresado], references: [id_egresado], onDelete: Cascade)
+
+  @@unique([id_sesion, id_egresado])
+  @@map("asistencia_actividad")
 }
 
 model informe_cierre {

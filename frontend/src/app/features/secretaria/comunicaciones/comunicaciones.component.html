@@ -50,6 +50,34 @@
         <span class="field__hint field__hint--error">El año "desde" no puede ser mayor que el año "hasta".</span>
       }
 
+      <div class="row row--2">
+        <div class="field">
+          <label for="tipo_destino">Destino de la notificación</label>
+          <select id="tipo_destino" formControlName="tipo_destino"
+            (change)="cambiarTipoDestino($any($event.target).value)">
+            <option value="GENERAL">General</option>
+            <option value="ACTIVIDAD">Actividad</option>
+            <option value="SESION">Sesión</option>
+            <option value="OFERTA">Oferta</option>
+            <option value="ENCUESTA">Encuesta</option>
+          </select>
+        </div>
+        @if (form.controls.tipo_destino.value !== 'GENERAL') {
+          <div class="field">
+            <label for="id_destino">Recurso asociado *</label>
+            <select id="id_destino" formControlName="id_destino">
+              <option value="">Selecciona un recurso</option>
+              @for (destino of opcionesDestino(); track destino.id) {
+                <option [value]="destino.id">{{ destino.etiqueta }}</option>
+              }
+            </select>
+            @if (opcionesDestino().length === 0) {
+              <span class="field__hint">No hay recursos disponibles de este tipo.</span>
+            }
+          </div>
+        }
+      </div>
+
       <div class="field">
         <label for="canal">Enviar por</label>
         <select id="canal" formControlName="canal">
@@ -78,6 +106,7 @@
             <p class="lista__titulo">{{ c.titulo }}</p>
             <p class="lista__meta">
               {{ fecha(c.fecha_publicacion) }} · {{ destinatarios(c) }} · {{ c.total_destinatarios }} destinatario(s)
+              @if (c.tipo_destino !== 'GENERAL') { · Destino: {{ c.tipo_destino }} #{{ c.id_destino }} }
               @if (c.canal !== 'PORTAL') { · {{ c.correos_enviados }} correo(s) }
             </p>
           </li>

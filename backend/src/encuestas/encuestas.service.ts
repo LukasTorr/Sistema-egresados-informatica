@@ -5,8 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ModalidadEncuesta, Prisma, RolCuenta, TipoPregunta } from '@prisma/client';
+import { ModalidadEncuesta, Prisma, RolCuenta, TipoDestinoNotificacion, TipoPregunta } from '@prisma/client';
 import { UsuarioToken } from '../common/decorators/usuario-actual.decorator';
+import { fechaTerminoActividad } from '../common/utils/actividad';
+import { ComunicacionesService } from '../comunicaciones/comunicaciones.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActualizarEncuestaDto, CrearEncuestaDto, ResponderEncuestaDto } from './dto/encuesta.dto';
 
@@ -14,10 +16,19 @@ const ESCALA = ['1', '2', '3', '4', '5'];
 
 @Injectable()
 export class EncuestasService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly comunicaciones: ComunicacionesService,
+  ) {}
 
   async crear(dto: CrearEncuestaDto, autor: UsuarioToken) {
-    const { preguntas = [], ...datos } = dto;
+    const {
+      preguntas = [],
+      notificar,
+      mensaje_notificacion,
+      destinatarios_notificacion,
+      ...datos
+    } = dto;
     if (dto.modalidad === ModalidadEncuesta.FORMS && !dto.url_forms) {
       throw new BadRequestException('Para una encuesta en Google Forms debes indicar el enlace (url_forms)');
     }
@@ -37,7 +48,11 @@ export class EncuestasService {
       throw new BadRequestException(`La actividad ${dto.id_actividad} no existe`);
     }
 
-    return this.prisma.encuesta.create({
+    if (notificar && destinatarios_notificacion === 'ASISTENTES' && !dto.id_actividad) {
+      throw new BadRequestException('Para notificar solo a asistentes debe asociarse una actividad');
+    }
+
+    const creada = await this.prisma.encuesta.create({
       data: {
         ...datos,
         url_forms: dto.modalidad === ModalidadEncuesta.FORMS ? dto.url_forms : null,
@@ -61,28 +76,68 @@ export class EncuestasService {
       },
       include: { preguntas: { orderBy: { orden: 'asc' } } },
     });
+    if (notificar) {
+      await this.comunicaciones.publicarNotificacionRecurso(
+        {
+          titulo: creada.titulo,
+          contenido: mensaje_notificacion || creada.descripcion || creada.titulo,
+          tipo_destino: TipoDestinoNotificacion.ENCUESTA,
+          id_destino: creada.id_encuesta,
+          id_actividad_asistentes:
+            destinatarios_notificacion === 'ASISTENTES' ? creada.id_actividad ?? undefined : undefined,
+        },
+        autor,
+      );
+    }
+    return creada;
   }
 
   async listar(usuario: UsuarioToken) {
     if (usuario.rol !== RolCuenta.EGRESADO) {
-      return this.prisma.encuesta.findMany({
+      const encuestas = await this.prisma.encuesta.findMany({
         orderBy: { fecha_creacion: 'desc' },
         include: {
-          actividad: { select: { id_actividad: true, nombre: true, tipo: true, fecha_inicio: true } },
+          actividad: {
+            select: {
+              id_actividad: true,
+              nombre: true,
+              tipo: true,
+              fecha_inicio: true,
+              fecha_termino: true,
+              sesiones: { select: { fecha_inicio: true, fecha_termino: true } },
+            },
+          },
           _count: { select: { respuestas: true, preguntas: true } },
         },
       });
+      return encuestas.map((encuesta) => ({
+        ...encuesta,
+        disponible_para_responder: this.disponibleParaResponder(encuesta),
+      }));
     }
     const encuestas = await this.prisma.encuesta.findMany({
       where: { AND: [this.filtroVigentes(), this.filtroParticipante(usuario)] },
       orderBy: { fecha_creacion: 'desc' },
       include: {
-        actividad: { select: { id_actividad: true, nombre: true, tipo: true, fecha_inicio: true } },
+        actividad: {
+          select: {
+            id_actividad: true,
+            nombre: true,
+            tipo: true,
+            fecha_inicio: true,
+            fecha_termino: true,
+            sesiones: { select: { fecha_inicio: true, fecha_termino: true } },
+          },
+        },
         respuestas: { where: { id_egresado: usuario.id_egresado ?? -1 }, select: { fecha: true } },
         _count: { select: { preguntas: true } },
       },
     });
-    return encuestas.map(({ respuestas, ...e }) => ({ ...e, respondida: respuestas.length > 0 }));
+    return encuestas.map(({ respuestas, ...encuesta }) => ({
+      ...encuesta,
+      respondida: respuestas.length > 0,
+      disponible_para_responder: this.disponibleParaResponder(encuesta),
+    }));
   }
 
   async obtener(id_encuesta: number, usuario: UsuarioToken) {
@@ -90,13 +145,23 @@ export class EncuestasService {
       where: { id_encuesta },
       include: {
         preguntas: { orderBy: { orden: 'asc' } },
-        actividad: { select: { id_actividad: true, nombre: true, tipo: true, fecha_inicio: true } },
+        actividad: {
+          select: {
+            id_actividad: true,
+            nombre: true,
+            tipo: true,
+            fecha_inicio: true,
+            fecha_termino: true,
+            sesiones: { select: { fecha_inicio: true, fecha_termino: true } },
+          },
+        },
       },
     });
     if (!encuesta) throw new NotFoundException('Encuesta no encontrada');
     if (usuario.rol === RolCuenta.EGRESADO) {
       if (!this.estaVigente(encuesta)) throw new NotFoundException('La encuesta ya no está disponible');
       await this.exigirParticipacion(encuesta.id_actividad, usuario);
+      this.exigirActividadFinalizada(encuesta);
       const respondida = await this.prisma.respuesta_encuesta.findUnique({
         where: { id_encuesta_id_egresado: { id_encuesta, id_egresado: usuario.id_egresado ?? -1 } },
       });
@@ -123,7 +188,16 @@ export class EncuestasService {
     if (!usuario.id_egresado) throw new ForbiddenException('Tu cuenta no está asociada a un egresado');
     const encuesta = await this.prisma.encuesta.findUnique({
       where: { id_encuesta },
-      include: { preguntas: true },
+      include: {
+        preguntas: true,
+        actividad: {
+          select: {
+            fecha_inicio: true,
+            fecha_termino: true,
+            sesiones: { select: { fecha_inicio: true, fecha_termino: true } },
+          },
+        },
+      },
     });
     if (!encuesta || !this.estaVigente(encuesta)) {
       throw new NotFoundException('La encuesta no está disponible');
@@ -132,6 +206,7 @@ export class EncuestasService {
     if (encuesta.modalidad !== ModalidadEncuesta.PLATAFORMA) {
       throw new BadRequestException('Esta encuesta se responde en Google Forms');
     }
+    this.exigirActividadFinalizada(encuesta);
     const ya = await this.prisma.respuesta_encuesta.findUnique({
       where: { id_encuesta_id_egresado: { id_encuesta, id_egresado: usuario.id_egresado } },
     });
@@ -216,18 +291,62 @@ export class EncuestasService {
     return {
       OR: [
         { id_actividad: null },
-        { actividad: { asistencias: { some: { id_egresado: usuario.id_egresado ?? -1, asistio: true } } } },
+        {
+          actividad: {
+            is: {
+              sesiones: {
+                some: {
+                  asistencias: {
+                    some: { id_egresado: usuario.id_egresado ?? -1, asistio: true },
+                  },
+                },
+              },
+            },
+          },
+        },
       ],
     };
   }
 
   private async exigirParticipacion(id_actividad: number | null, usuario: UsuarioToken) {
     if (!id_actividad) return;
-    const asistencia = await this.prisma.asistencia.findUnique({
-      where: { id_actividad_id_egresado: { id_actividad, id_egresado: usuario.id_egresado ?? -1 } },
+    const asistencia = await this.prisma.asistencia_actividad.findFirst({
+      where: {
+        id_egresado: usuario.id_egresado ?? -1,
+        asistio: true,
+        sesion: { is: { id_actividad } },
+      },
     });
-    if (!asistencia?.asistio) {
+    if (!asistencia) {
       throw new ForbiddenException('Esta encuesta es solo para quienes asistieron a la actividad');
+    }
+  }
+
+  private disponibleParaResponder(encuesta: {
+    modalidad: ModalidadEncuesta;
+    actividad?: {
+      fecha_inicio: Date;
+      fecha_termino: Date | null;
+      sesiones?: { fecha_inicio: Date; fecha_termino: Date | null }[];
+    } | null;
+  }): boolean {
+    return (
+      encuesta.modalidad !== ModalidadEncuesta.PLATAFORMA ||
+      !encuesta.actividad ||
+      fechaTerminoActividad(encuesta.actividad) <= new Date()
+    );
+  }
+
+  private exigirActividadFinalizada(encuesta: {
+    modalidad: ModalidadEncuesta;
+    actividad: {
+      fecha_inicio: Date;
+      fecha_termino: Date | null;
+      sesiones?: { fecha_inicio: Date; fecha_termino: Date | null }[];
+    } | null;
+  }): void {
+    if (!this.disponibleParaResponder(encuesta)) {
+      throw new ForbiddenException('Esta encuesta estará disponible cuando termine la actividad');
     }
   }
 

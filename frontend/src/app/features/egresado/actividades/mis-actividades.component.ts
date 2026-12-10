@@ -31,7 +31,7 @@ import { Actividad, etiquetaTipo, fechaHora } from '../../gestion/actividades/ac
         <input
           #codigo
           type="text"
-          maxlength="6"
+          maxlength="8"
           placeholder="Código"
           aria-label="Código de asistencia"
           autocomplete="off"
@@ -70,6 +70,20 @@ import { Actividad, etiquetaTipo, fechaHora } from '../../gestion/actividades/ac
         </div>
         <p class="texto">{{ a.objetivo }}</p>
         @if (a.descripcion) { <p class="texto-suave">{{ a.descripcion }}</p> }
+        @if (a.sesiones.length) {
+          <ul class="sesiones">
+            @for (sesion of a.sesiones; track sesion.id_sesion) {
+              <li>
+                <strong>{{ sesion.titulo }}</strong> · {{ fechaHora(sesion.fecha_inicio) }}
+                @if (sesion.fecha_termino) { – {{ fechaHora(sesion.fecha_termino) }} }
+                @if (sesion.lugar) { · {{ sesion.lugar }} }
+                <span class="texto-suave">
+                  · {{ sesion.asistio ? 'Asistencia registrada' : a.inscrito ? 'Sin asistencia registrada' : 'No inscrito/a' }}
+                </span>
+              </li>
+            }
+          </ul>
+        }
         @if (a.encuestas.length) {
           <p class="texto-suave">
             Encuestas:
@@ -94,7 +108,16 @@ import { Actividad, etiquetaTipo, fechaHora } from '../../gestion/actividades/ac
             <tbody>
               @for (a of pasadas(); track a.id_actividad) {
                 <tr>
-                  <td>{{ a.nombre }}</td>
+                  <td>
+                    {{ a.nombre }}
+                    @for (sesion of a.sesiones; track sesion.id_sesion) {
+                      <div class="texto-suave">
+                        {{ sesion.titulo }} · {{ fechaHora(sesion.fecha_inicio) }}
+                        @if (sesion.fecha_termino) { – {{ fechaHora(sesion.fecha_termino) }} } ·
+                        {{ sesion.asistio ? 'Asististe' : 'Sin asistencia registrada' }}
+                      </div>
+                    }
+                  </td>
                   <td>{{ fechaHora(a.fecha_inicio) }}</td>
                   <td>
                     @if (a.asistio) { <span class="estado">Asististe</span> }
@@ -124,6 +147,8 @@ import { Actividad, etiquetaTipo, fechaHora } from '../../gestion/actividades/ac
       .actividad { margin-bottom: 12px; }
       .actividad--encuentro { border-left: 4px solid #eaa617; }
       .actividad__tipo { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--p-muted); margin: 0 0 2px; }
+      .sesiones { margin: 10px 0; padding-left: 20px; color: var(--p-ink); font-size: 0.86rem; }
+      .sesiones li { margin: 4px 0; }
       .texto-suave a { color: var(--p-link); }
       .tabla a { color: var(--p-link); }
       .card.codigo-card { flex-direction: row; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
@@ -164,8 +189,8 @@ export class MisActividadesComponent {
     const codigo = input.value.trim().toUpperCase();
     this.mensajeOk.set(null);
     this.error.set(null);
-    if (!/^[A-Z0-9]{6}$/.test(codigo)) {
-      this.error.set('El código tiene 6 letras o números.');
+    if (!/^[A-Z0-9]{6,8}$/.test(codigo)) {
+      this.error.set('El código tiene entre 6 y 8 letras o números.');
       return;
     }
     this.registrando.set(true);

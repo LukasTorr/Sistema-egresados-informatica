@@ -386,6 +386,22 @@
   background: var(--p-info-bg);
 }
 
+.notif__action {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notif__action:focus-visible {
+  outline: 2px solid var(--p-primary);
+  outline-offset: 3px;
+}
+
 .notif--vacia {
   font-size: 0.84rem;
   color: var(--p-muted);
@@ -394,6 +410,7 @@
 }
 
 .notif__titulo {
+  display: block;
   font-size: 0.84rem;
   font-weight: 700;
   color: var(--p-ink);
@@ -401,16 +418,17 @@
 }
 
 .notif__texto {
+  display: -webkit-box;
   font-size: 0.8rem;
   color: var(--p-ink-soft);
   margin: 3px 0 4px;
-  display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
 .notif__meta {
+  display: block;
   font-size: 0.7rem;
   color: var(--p-muted);
   margin: 0;

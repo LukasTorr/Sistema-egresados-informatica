@@ -41,22 +41,6 @@
         @if (invalido('objetivo')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
       </div>
 
-      <div class="row row--3">
-        <div class="field" [class.field--error]="invalido('fecha_inicio')">
-          <label for="fecha_inicio">Inicio *</label>
-          <input id="fecha_inicio" type="datetime-local" formControlName="fecha_inicio" />
-          @if (invalido('fecha_inicio')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
-        </div>
-        <div class="field">
-          <label for="fecha_termino">Término</label>
-          <input id="fecha_termino" type="datetime-local" formControlName="fecha_termino" />
-        </div>
-        <div class="field">
-          <label for="lugar">Lugar</label>
-          <input id="lugar" type="text" formControlName="lugar" placeholder="Ej: Auditorio DICI" />
-        </div>
-      </div>
-
       <div class="row row--2">
         <div class="field" [class.field--error]="invalido('cupo')">
           <label for="cupo">Cupo</label>
@@ -68,6 +52,60 @@
           <textarea id="descripcion" rows="3" formControlName="descripcion"></textarea>
         </div>
       </div>
+
+      <section class="sesiones" formArrayName="sesiones">
+        <div class="head--fila">
+          <div>
+            <h3 class="card__title">Sesiones</h3>
+            <p class="texto-suave">Cada sesión tiene horario, lugar y su propio código de asistencia.</p>
+          </div>
+          <button type="button" class="btn btn--outline" (click)="agregarSesion()">+ Agregar sesión</button>
+        </div>
+        @for (sesion of sesiones.controls; track $index; let i = $index) {
+          <div class="sesion-form" [formGroupName]="i">
+            <div class="head--fila">
+              <strong>Sesión {{ i + 1 }}</strong>
+              @if (sesiones.length > 1) {
+                <button type="button" class="btn-tabla btn-tabla--peligro" (click)="quitarSesion(i)">Quitar sesión</button>
+              }
+            </div>
+            <div class="row row--2">
+              <div class="field">
+                <label [for]="'sesion-titulo-' + i">Nombre *</label>
+                <input [id]="'sesion-titulo-' + i" type="text" formControlName="titulo" maxlength="150" />
+              </div>
+              <div class="field">
+                <label [for]="'sesion-lugar-' + i">Lugar</label>
+                <input [id]="'sesion-lugar-' + i" type="text" formControlName="lugar" maxlength="150" />
+              </div>
+            </div>
+            <div class="row row--2">
+              <div class="field">
+                <label [for]="'sesion-inicio-' + i">Inicio *</label>
+                <input [id]="'sesion-inicio-' + i" type="datetime-local" formControlName="fecha_inicio" />
+              </div>
+              <div class="field">
+                <label [for]="'sesion-termino-' + i">Término</label>
+                <input [id]="'sesion-termino-' + i" type="datetime-local" formControlName="fecha_termino" />
+              </div>
+            </div>
+          </div>
+        }
+      </section>
+
+      <section class="sesiones">
+        <label class="notificacion-check">
+          <input type="checkbox" formControlName="notificar" />
+          <span class="notificacion-check__texto">Notificar a los egresados al publicar</span>
+        </label>
+        @if (form.controls.notificar.value) {
+          <div class="field">
+            <label for="mensaje_notificacion">Mensaje de notificación</label>
+            <textarea id="mensaje_notificacion" rows="3" formControlName="mensaje_notificacion"
+              placeholder="Si se deja vacío, se enviará el objetivo o descripción de la actividad."></textarea>
+          </div>
+        }
+      </section>
 
       <div class="acciones">
         <button type="submit" class="btn btn--primary" [disabled]="enviando()">
@@ -86,7 +124,7 @@
         <tr>
           <th>Actividad</th>
           <th>Tipo</th>
-          <th>Fecha</th>
+          <th>Sesiones</th>
           <th>Inscritos / cupo</th>
           <th>Asistentes</th>
           <th>Informe</th>
@@ -99,7 +137,13 @@
             <td><a [routerLink]="[a.id_actividad]">{{ a.nombre }}</a></td>
             <td>{{ etiquetaTipo(a.tipo) }}</td>
             <td>
-              {{ fechaHora(a.fecha_inicio) }}
+              {{ a.sesiones.length }} sesión(es)
+              @for (sesion of a.sesiones; track sesion.id_sesion) {
+                <div class="texto-suave">
+                  {{ sesion.titulo }} · {{ fechaHora(sesion.fecha_inicio) }}
+                  @if (sesion.fecha_termino) { – {{ fechaHora(sesion.fecha_termino) }} }
+                </div>
+              }
               @if (!esPasada(a)) { <span class="estado estado--info">Próxima</span> }
             </td>
             <td>{{ a.total_inscritos }}{{ a.cupo ? ' / ' + a.cupo : '' }}</td>
