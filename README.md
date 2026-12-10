@@ -44,3 +44,19 @@ npx prisma migrate deploy
 Envío de comunicaciones por correo: completar las variables `SMTP_*` del `.env` (ver `.env.example`) con la
 cuenta que entregue el cliente. Mientras estén vacías, las comunicaciones solo se publican en el portal.
 Los PDF de informes y evidencias se guardan en `backend/uploads/` (no se suben al repositorio).
+
+## Cierre del informe de cierre (27-11-2026)
+
+- En cada actividad, **Cerrar y descargar informe** guarda el informe, lo cierra y descarga el PDF oficial
+  (logos UTA/ICCI, sin la URL ni la fecha que agrega el navegador). El PDF queda además en los anexos del informe.
+- Un informe cerrado no se puede editar: tampoco sus anexos ni la asistencia de la actividad. Solo la
+  **Jefatura de Carrera** puede reabrirlo.
+- **Descargar PDF** genera el mismo documento en cualquier momento; si el informe no está cerrado sale como borrador.
+
+Para aplicarlo en una BD existente (instala `pdfkit` y agrega la columna `fecha_cierre`):
+
+```bash
+cd backend
+npm install
+npx prisma migrate deploy
+```

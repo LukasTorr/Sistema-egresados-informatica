@@ -123,7 +123,7 @@ export class InformeCierreDto {
 }
 
 export class SubirArchivoInformeDto {
-  @ApiProperty({ enum: TipoArchivoInforme, description: 'INFORME (PDF) o EVIDENCIA (PDF o imagen)' })
+  @ApiProperty({ enum: TipoArchivoInforme, description: 'INFORME (PDF) o EVIDENCIA (PDF, imagen, CSV o Excel)' })
   @IsEnum(TipoArchivoInforme)
   tipo: TipoArchivoInforme;
 

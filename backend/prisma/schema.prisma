@@ -368,6 +368,8 @@ model informe_cierre {
   total_asistentes      Int      @default(0)
   porcentaje_asistencia Decimal  @default(0) @db.Decimal(5, 2)
   fecha_generacion      DateTime @default(now())
+  // Al cerrarse queda bloqueado (informe, anexos y asistencia) y se archiva su PDF.
+  fecha_cierre          DateTime?
   fecha_actualizacion   DateTime @updatedAt
 
   actividad actividad         @relation(fields: [id_actividad], references: [id_actividad], onDelete: Cascade)

@@ -5,5 +5,6 @@ import { EncuestasService } from './encuestas.service';
 @Module({
   controllers: [EncuestasController],
   providers: [EncuestasService],
+  exports: [EncuestasService],
 })
 export class EncuestasModule {}

@@ -71,7 +71,7 @@
         <label for="rut">O registrar asistencia por RUT</label>
         <input id="rut" type="text" formControlName="rut" placeholder="12.345.678-9" (input)="onRutInput($event)" />
       </div>
-      <button type="submit" class="btn btn--primary">Marcar asistencia</button>
+      <button type="submit" class="btn btn--primary" [disabled]="cerrado()">Marcar asistencia</button>
       <button type="button" class="btn btn--outline" (click)="descargarLista()" [disabled]="!a.asistencias.length">
         Descargar lista (CSV)
       </button>
@@ -102,10 +102,12 @@
                 }
               </td>
               <td class="tabla__accion">
-                <button type="button" class="btn-tabla" (click)="alternarAsistencia(r)">
-                  {{ r.asistio ? 'Marcar ausente' : 'Marcar presente' }}
-                </button>
-                <button type="button" class="btn-tabla btn-tabla--peligro" (click)="quitar(r)">Quitar</button>
+                @if (!cerrado()) {
+                  <button type="button" class="btn-tabla" (click)="alternarAsistencia(r)">
+                    {{ r.asistio ? 'Marcar ausente' : 'Marcar presente' }}
+                  </button>
+                  <button type="button" class="btn-tabla btn-tabla--peligro" (click)="quitar(r)">Quitar</button>
+                }
               </td>
             </tr>
           } @empty {
@@ -144,15 +146,27 @@
         <h2 class="card__title">Informe de cierre</h2>
         <div class="acciones">
           @if (a.informe_cierre) {
-            <span class="texto-suave">Actualizado {{ fechaHora(a.informe_cierre.fecha_actualizacion) }}</span>
+            <span class="texto-suave">
+              {{ cerrado() ? 'Cerrado el ' + fechaHora(a.informe_cierre.fecha_cierre) : 'Actualizado ' + fechaHora(a.informe_cierre.fecha_actualizacion) }}
+            </span>
           }
           <a class="btn-tabla" routerLink="informe">Ver informe consolidado</a>
+          <button type="button" class="btn-tabla" (click)="descargarPdf()" [disabled]="descargando()">
+            {{ descargando() ? 'Generando…' : 'Descargar PDF' }}
+          </button>
         </div>
       </div>
+      @if (cerrado()) {
+        <div class="aviso-cierre">
+          <p>Informe cerrado. No se puede modificar el informe, sus archivos ni la asistencia.</p>
+          @if (esJefatura()) {
+            <button type="button" class="btn-tabla" (click)="reabrirInforme()">Reabrir informe</button>
+          }
+        </div>
+      }
       <p class="texto-suave">
-        Incluye el nombre de la actividad, su objetivo, el flujo y la asistencia ({{ asistentes() }} de {{ inscritos() }}
-        inscritos, {{ porcentaje() }}%). La asistencia y los resultados de las encuestas se toman automáticamente;
-        el informe consolidado se puede imprimir o guardar como PDF.
+        La asistencia ({{ asistentes() }} de {{ inscritos() }} inscritos, {{ porcentaje() }} %) y los resultados de las
+        encuestas se agregan al informe automáticamente.
       </p>
 
       <div class="field" [class.field--error]="formInforme.controls.objetivo.touched && formInforme.controls.objetivo.invalid">
@@ -176,11 +190,28 @@
           <textarea id="inf-observaciones" rows="3" formControlName="observaciones"></textarea>
         </div>
       </div>
-      <div class="acciones">
-        <button type="submit" class="btn btn--primary" [disabled]="guardandoInforme()">
-          {{ guardandoInforme() ? 'Guardando…' : a.informe_cierre ? 'Actualizar informe' : 'Guardar informe' }}
-        </button>
-      </div>
+      @if (!cerrado()) {
+        <div class="acciones">
+          @if (confirmandoCierre()) {
+            <span class="texto-suave confirmacion">
+              Una vez cerrado no se podrá modificar. ¿Desea cerrar el informe?
+            </span>
+            <button type="button" class="btn btn--outline" (click)="confirmandoCierre.set(false)" [disabled]="cerrando()">
+              Cancelar
+            </button>
+            <button type="button" class="btn btn--primary" (click)="cerrarInforme()" [disabled]="cerrando()">
+              {{ cerrando() ? 'Cerrando…' : 'Cerrar informe' }}
+            </button>
+          } @else {
+            <button type="submit" class="btn btn--outline" [disabled]="guardandoInforme()">
+              {{ guardandoInforme() ? 'Guardando…' : a.informe_cierre ? 'Guardar cambios' : 'Guardar borrador' }}
+            </button>
+            <button type="button" class="btn btn--primary" (click)="confirmandoCierre.set(true)">
+              Cerrar y descargar informe
+            </button>
+          }
+        </div>
+      }
     </section>
   </form>
 
@@ -190,12 +221,13 @@
     @if (!a.informe_cierre) {
       <p class="texto-suave">Guarda primero el informe de cierre para poder adjuntar archivos.</p>
     } @else {
+      @if (!cerrado()) {
       <form class="row row--3" [formGroup]="formArchivo" (ngSubmit)="subirArchivo(archivoInput)" novalidate>
         <div class="field">
           <label for="tipo-archivo">Tipo</label>
           <select id="tipo-archivo" formControlName="tipo">
             <option value="INFORME">Informe (PDF)</option>
-            <option value="EVIDENCIA">Evidencia (PDF o imagen)</option>
+            <option value="EVIDENCIA">Evidencia (PDF, imagen, CSV o Excel)</option>
           </select>
         </div>
         <div class="field">
@@ -204,7 +236,7 @@
         </div>
         <div class="field">
           <label for="archivo">Archivo (máx. 10 MB)</label>
-          <input #archivoInput id="archivo" type="file" accept=".pdf,image/png,image/jpeg,image/webp" (change)="elegirArchivo($event)" />
+          <input #archivoInput id="archivo" type="file" [attr.accept]="formArchivo.controls.tipo.value === 'INFORME' ? '.pdf' : '.pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.xls'" (change)="elegirArchivo($event)" />
         </div>
         <div class="acciones fila-completa">
           <button type="submit" class="btn btn--primary" [disabled]="subiendo() || !archivoElegido()">
@@ -212,6 +244,7 @@
           </button>
         </div>
       </form>
+      }
 
       <div class="tabla-wrap">
         <table class="tabla">
@@ -233,7 +266,9 @@
                 <td>{{ tamano(f.tamano) }}</td>
                 <td class="tabla__accion">
                   <button type="button" class="btn-tabla" (click)="verArchivo(f)">Ver</button>
-                  <button type="button" class="btn-tabla btn-tabla--peligro" (click)="eliminarArchivo(f)">Eliminar</button>
+                  @if (!cerrado()) {
+                    <button type="button" class="btn-tabla btn-tabla--peligro" (click)="eliminarArchivo(f)">Eliminar</button>
+                  }
                 </td>
               </tr>
             } @empty {

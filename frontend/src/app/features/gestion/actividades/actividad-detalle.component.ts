@@ -2,8 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Observable, of, switchMap } from 'rxjs';
 
 import { API_URL, mensajeError } from '../../../core/api';
+import { descargarBlob, errorBlobAJson, nombreArchivo } from '../../../core/descargas';
+import { AuthService } from '../../../core/services/auth.service';
 import { formatearRut, rutValidator } from '../../../core/validators/rut.validator';
 import { EncuestaResumen, TipoActividad, etiquetaTipo, fechaHora } from './actividades.model';
 
@@ -43,6 +46,7 @@ interface InformeCierre {
   total_asistentes: number;
   porcentaje_asistencia: string;
   fecha_actualizacion: string;
+  fecha_cierre: string | null;
   archivos: ArchivoInforme[];
 }
 
@@ -74,6 +78,7 @@ export class ActividadDetalleComponent {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
 
   readonly etiquetaTipo = etiquetaTipo;
   readonly fechaHora = fechaHora;
@@ -88,6 +93,14 @@ export class ActividadDetalleComponent {
   readonly subiendo = signal(false);
   readonly confirmandoEliminar = signal(false);
   readonly archivoElegido = signal<File | null>(null);
+  readonly confirmandoCierre = signal(false);
+  readonly cerrando = signal(false);
+  readonly descargando = signal(false);
+
+  /** Un informe cerrado no se edita: ni el formulario, ni los anexos, ni la asistencia. */
+  readonly cerrado = computed(() => !!this.actividad()?.informe_cierre?.fecha_cierre);
+  /** Solo la Jefatura de Carrera puede reabrir un informe cerrado. */
+  readonly esJefatura = computed(() => this.auth.usuarioActual()?.rolCuenta === 'ADMINISTRADOR');
 
   readonly asistentes = computed(() => this.actividad()?.asistencias.filter((a) => a.asistio).length ?? 0);
   readonly inscritos = computed(() => this.actividad()?.asistencias.length ?? 0);
@@ -217,11 +230,96 @@ export class ActividadDetalleComponent {
     });
   }
 
+  /**
+   * Cierra el informe y descarga su PDF. Si el formulario tiene cambios sin guardar,
+   * primero los guarda para que el PDF salga con lo que se ve en pantalla.
+   */
+  cerrarInforme(): void {
+    this.limpiarMensajes();
+    const a = this.actividad();
+    if (!a) return;
+    if (this.formInforme.invalid) {
+      this.formInforme.markAllAsTouched();
+      this.confirmandoCierre.set(false);
+      this.error.set('Completa el objetivo y el flujo de la actividad antes de cerrar el informe.');
+      return;
+    }
+    const v = this.formInforme.getRawValue();
+    const guardar$: Observable<unknown> =
+      !a.informe_cierre || this.formInforme.dirty
+        ? this.http.put(`${this.base}/informe`, {
+            objetivo: v.objetivo,
+            flujo: v.flujo,
+            resultados: v.resultados || undefined,
+            observaciones: v.observaciones || undefined,
+          })
+        : of(null);
+    this.cerrando.set(true);
+    guardar$
+      .pipe(
+        switchMap(() =>
+          errorBlobAJson(this.http.post(`${this.base}/informe/cerrar`, {}, { responseType: 'blob' })),
+        ),
+      )
+      .subscribe({
+        next: (pdf) => {
+          this.cerrando.set(false);
+          this.confirmandoCierre.set(false);
+          descargarBlob(pdf, `informe-cierre-${nombreArchivo(a.nombre)}.pdf`);
+          this.formInforme.markAsPristine();
+          this.mensajeOk.set('Informe cerrado. El PDF se descargó y quedó guardado en los archivos del informe.');
+          this.cargar();
+        },
+        error: (err) => {
+          this.cerrando.set(false);
+          this.confirmandoCierre.set(false);
+          this.error.set(mensajeError(err, 'No fue posible cerrar el informe.'));
+          this.cargar();
+        },
+      });
+  }
+
+  descargarPdf(): void {
+    this.limpiarMensajes();
+    const a = this.actividad();
+    if (!a) return;
+    this.descargando.set(true);
+    errorBlobAJson(this.http.get(`${this.base}/informe/pdf`, { responseType: 'blob' })).subscribe({
+      next: (pdf) => {
+        this.descargando.set(false);
+        descargarBlob(pdf, `informe-cierre-${nombreArchivo(a.nombre)}.pdf`);
+      },
+      error: (err) => {
+        this.descargando.set(false);
+        this.error.set(mensajeError(err, 'No fue posible generar el PDF.'));
+      },
+    });
+  }
+
+  reabrirInforme(): void {
+    this.limpiarMensajes();
+    this.http.post(`${this.base}/informe/reabrir`, {}).subscribe({
+      next: () => {
+        this.mensajeOk.set('Informe reabierto.');
+        this.cargar();
+      },
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible reabrir el informe.')),
+    });
+  }
+
   verArchivo(a: ArchivoInforme): void {
     this.http.get(`${API_URL}/actividades/informes/archivos/${a.id_archivo}`, { responseType: 'blob' }).subscribe({
       next: (blob) => {
         const url = URL.createObjectURL(blob);
-        window.open(url, '_blank');
+        if (blob.type.startsWith('application/pdf') || blob.type.startsWith('image/')) {
+          window.open(url, '_blank');
+        } else {
+          // CSV y Excel no se ven en el navegador: se descargan con su nombre original.
+          const enlace = document.createElement('a');
+          enlace.href = url;
+          enlace.download = a.nombre_original;
+          enlace.click();
+        }
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
       },
       error: (err) => this.error.set(mensajeError(err, 'No fue posible abrir el archivo.')),
@@ -293,6 +391,8 @@ export class ActividadDetalleComponent {
       next: (a) => {
         const primeraCarga = !this.actividad();
         this.actividad.set(a);
+        if (a.informe_cierre?.fecha_cierre) this.formInforme.disable();
+        else this.formInforme.enable();
         if (primeraCarga || this.formInforme.pristine) {
           const i = a.informe_cierre;
           this.formInforme.reset({

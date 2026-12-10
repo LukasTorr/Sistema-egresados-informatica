@@ -12,6 +12,7 @@ interface InformeResumen {
   total_asistentes: number;
   porcentaje_asistencia: string;
   fecha_actualizacion: string;
+  fecha_cierre: string | null;
   actividad: { id_actividad: number; nombre: string; tipo: string; fecha_inicio: string; lugar: string | null };
   _count: { archivos: number };
 }
@@ -37,6 +38,7 @@ interface InformeResumen {
             <tr>
               <th>Actividad</th>
               <th>Fecha</th>
+              <th>Estado</th>
               <th>Asistencia</th>
               <th>Archivos</th>
               <th>Actualizado</th>
@@ -52,6 +54,13 @@ interface InformeResumen {
                 </td>
                 <td>{{ fechaHora(i.actividad.fecha_inicio) }}</td>
                 <td>
+                  @if (i.fecha_cierre) {
+                    Cerrado el {{ fechaHora(i.fecha_cierre) }}
+                  } @else {
+                    Abierto
+                  }
+                </td>
+                <td>
                   {{ i.total_asistentes }} de {{ i.total_inscritos }} ({{ porcentaje(i) }}%)
                   <div class="barra"><div class="barra__relleno" [style.width.%]="porcentaje(i)"></div></div>
                 </td>
@@ -64,7 +73,7 @@ interface InformeResumen {
               </tr>
             } @empty {
               <tr>
-                <td colspan="6" class="tabla__vacia">
+                <td colspan="7" class="tabla__vacia">
                   Aún no hay informes. Se crean desde cada <a routerLink="../actividades">actividad</a>.
                 </td>
               </tr>

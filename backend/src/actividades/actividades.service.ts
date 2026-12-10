@@ -9,6 +9,7 @@ import { randomInt, randomUUID } from 'crypto';
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import { extname, join, resolve } from 'path';
 import { UsuarioToken } from '../common/decorators/usuario-actual.decorator';
+import { EncuestasService } from '../encuestas/encuestas.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ActualizarActividadDto,
@@ -17,10 +18,25 @@ import {
   RegistrarAsistenciaDto,
   SubirArchivoInformeDto,
 } from './dto/actividad.dto';
+import { generarPdfInforme } from './informe-pdf';
 
-const MIME_PERMITIDOS: Record<TipoArchivoInforme, string[]> = {
-  INFORME: ['application/pdf'],
-  EVIDENCIA: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
+// Tipo de contenido con que se guarda cada extensión permitida.
+const MIME_POR_EXTENSION: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.csv': 'text/csv; charset=utf-8',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xls': 'application/vnd.ms-excel',
+};
+
+// Se valida por extensión: el navegador informa el tipo de un CSV de formas distintas
+// (text/csv, application/vnd.ms-excel o vacío, según el sistema y Excel instalado).
+const EXTENSIONES_PERMITIDAS: Record<TipoArchivoInforme, string[]> = {
+  INFORME: ['.pdf'],
+  EVIDENCIA: ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.csv', '.xlsx', '.xls'],
 };
 
 // Sin 0/O ni 1/I para que el código se lea sin confusiones al proyectarlo.
@@ -29,6 +45,11 @@ const ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // (o 4 horas después del inicio si la actividad no tiene término).
 const MARGEN_ANTES_MS = 60 * 60 * 1000;
 const DURACION_POR_DEFECTO_MS = 4 * 60 * 60 * 1000;
+
+// Descripción con que se marca el PDF que genera el sistema al cerrar el informe.
+const DESCRIPCION_PDF_CIERRE = 'Generado por el sistema al cerrar el informe';
+
+const MENSAJE_CERRADO = 'El informe de cierre está cerrado. Para modificarlo, la Jefatura de Carrera debe reabrirlo';
 
 const SELECT_EGRESADO = {
   id_egresado: true,
@@ -45,6 +66,7 @@ export class ActividadesService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly encuestas: EncuestasService,
     config: ConfigService,
   ) {
     this.carpeta = resolve(config.get<string>('CARPETA_ARCHIVOS', 'uploads'), 'informes');
@@ -207,6 +229,7 @@ export class ActividadesService {
       );
     }
     const id_actividad = actividad.id_actividad;
+    await this.exigirInformeAbierto(id_actividad, 'La actividad ya fue cerrada y no admite nuevas asistencias');
     await this.prisma.asistencia.upsert({
       where: { id_actividad_id_egresado: { id_actividad, id_egresado: usuario.id_egresado } },
       update: { asistio: true },
@@ -227,6 +250,7 @@ export class ActividadesService {
 
   async registrarAsistencia(id_actividad: number, dto: RegistrarAsistenciaDto) {
     await this.existeOFalla(id_actividad);
+    await this.exigirInformeAbierto(id_actividad);
     const egresado = await this.prisma.egresado.findUnique({ where: { rut: dto.rut } });
     if (!egresado) throw new NotFoundException(`No hay un egresado registrado con RUT ${dto.rut}`);
     const asistio = dto.asistio ?? true;
@@ -241,6 +265,7 @@ export class ActividadesService {
   }
 
   async marcarAsistencia(id_actividad: number, id_egresado: number, asistio: boolean) {
+    await this.exigirInformeAbierto(id_actividad);
     const registro = await this.prisma.asistencia.findUnique({
       where: { id_actividad_id_egresado: { id_actividad, id_egresado } },
     });
@@ -255,6 +280,7 @@ export class ActividadesService {
   }
 
   async quitarAsistencia(id_actividad: number, id_egresado: number) {
+    await this.exigirInformeAbierto(id_actividad);
     const { count } = await this.prisma.asistencia.deleteMany({ where: { id_actividad, id_egresado } });
     if (!count) throw new NotFoundException('El egresado no está inscrito en esta actividad');
     await this.recalcularInforme(id_actividad);
@@ -265,6 +291,7 @@ export class ActividadesService {
 
   async guardarInforme(id_actividad: number, dto: InformeCierreDto, autor: UsuarioToken) {
     const actividad = await this.existeOFalla(id_actividad);
+    await this.exigirInformeAbierto(id_actividad);
     const totales = await this.totalesAsistencia(id_actividad);
     const datos = {
       objetivo: dto.objetivo || actividad.objetivo,
@@ -297,15 +324,17 @@ export class ActividadesService {
     if (!informe) {
       throw new BadRequestException('Primero guarda el informe de cierre de la actividad');
     }
-    if (!MIME_PERMITIDOS[dto.tipo].includes(archivo.mimetype)) {
+    if (informe.fecha_cierre) throw new BadRequestException(MENSAJE_CERRADO);
+    const extension = extname(archivo.originalname).toLowerCase();
+    if (!EXTENSIONES_PERMITIDAS[dto.tipo].includes(extension)) {
       throw new BadRequestException(
         dto.tipo === TipoArchivoInforme.INFORME
           ? 'El informe debe ser un PDF'
-          : 'Las evidencias deben ser PDF o imágenes (JPG, PNG o WEBP)',
+          : 'Las evidencias deben ser PDF, imágenes (JPG, PNG o WEBP) o planillas (CSV o Excel)',
       );
     }
     await mkdir(this.carpeta, { recursive: true });
-    const nombre_guardado = `${randomUUID()}${extname(archivo.originalname).toLowerCase()}`;
+    const nombre_guardado = `${randomUUID()}${extension}`;
     await writeFile(join(this.carpeta, nombre_guardado), archivo.buffer);
     return this.prisma.archivo_informe.create({
       data: {
@@ -314,7 +343,7 @@ export class ActividadesService {
         descripcion: dto.descripcion,
         nombre_original: archivo.originalname.slice(0, 255),
         nombre_guardado,
-        mime: archivo.mimetype,
+        mime: MIME_POR_EXTENSION[extension],
         tamano: archivo.size,
       },
     });
@@ -330,14 +359,120 @@ export class ActividadesService {
   }
 
   async eliminarArchivo(id_archivo: number) {
-    const archivo = await this.prisma.archivo_informe.findUnique({ where: { id_archivo } });
+    const archivo = await this.prisma.archivo_informe.findUnique({
+      where: { id_archivo },
+      include: { informe: { select: { fecha_cierre: true } } },
+    });
     if (!archivo) throw new NotFoundException('Archivo no encontrado');
+    if (archivo.informe.fecha_cierre) throw new BadRequestException(MENSAJE_CERRADO);
     await this.prisma.archivo_informe.delete({ where: { id_archivo } });
     await unlink(join(this.carpeta, archivo.nombre_guardado)).catch(() => undefined);
     return { mensaje: 'Archivo eliminado' };
   }
 
+  /** Cierra el informe: congela la asistencia, archiva el PDF como anexo y lo devuelve para descargarlo. */
+  async cerrarInforme(id_actividad: number) {
+    const informe = await this.prisma.informe_cierre.findUnique({ where: { id_actividad } });
+    if (!informe) throw new BadRequestException('Primero guarda el informe de cierre de la actividad');
+    if (informe.fecha_cierre) throw new BadRequestException('El informe ya está cerrado');
+    await this.prisma.informe_cierre.update({
+      where: { id_actividad },
+      data: { ...(await this.totalesAsistencia(id_actividad)), fecha_cierre: new Date() },
+    });
+    const { contenido, nombre } = await this.generarPdf(id_actividad);
+    await mkdir(this.carpeta, { recursive: true });
+    const nombre_guardado = `${randomUUID()}.pdf`;
+    await writeFile(join(this.carpeta, nombre_guardado), contenido);
+    await this.prisma.archivo_informe.create({
+      data: {
+        id_informe: informe.id_informe,
+        tipo: TipoArchivoInforme.INFORME,
+        descripcion: DESCRIPCION_PDF_CIERRE,
+        nombre_original: nombre,
+        nombre_guardado,
+        mime: 'application/pdf',
+        tamano: contenido.length,
+      },
+    });
+    return { contenido, nombre };
+  }
+
+  /** Solo Jefatura: vuelve a abrir el informe y quita el PDF que se generó al cerrarlo. */
+  async reabrirInforme(id_actividad: number) {
+    const informe = await this.prisma.informe_cierre.findUnique({
+      where: { id_actividad },
+      include: { archivos: { where: { descripcion: DESCRIPCION_PDF_CIERRE } } },
+    });
+    if (!informe) throw new NotFoundException('La actividad no tiene informe de cierre');
+    if (!informe.fecha_cierre) throw new BadRequestException('El informe no está cerrado');
+    await this.prisma.$transaction([
+      this.prisma.archivo_informe.deleteMany({ where: { id_archivo: { in: informe.archivos.map((a) => a.id_archivo) } } }),
+      this.prisma.informe_cierre.update({ where: { id_actividad }, data: { fecha_cierre: null } }),
+    ]);
+    for (const archivo of informe.archivos) {
+      await unlink(join(this.carpeta, archivo.nombre_guardado)).catch(() => undefined);
+    }
+    return { mensaje: 'Informe reabierto' };
+  }
+
+  /** PDF del informe con el formato institucional. */
+  async generarPdf(id_actividad: number) {
+    const a = await this.prisma.actividad.findUnique({
+      where: { id_actividad },
+      include: {
+        asistencias: {
+          where: { asistio: true },
+          include: { egresado: { select: SELECT_EGRESADO } },
+          orderBy: { egresado: { apellido_paterno: 'asc' } },
+        },
+        _count: { select: { asistencias: true } },
+        encuestas: { select: { id_encuesta: true }, orderBy: { id_encuesta: 'asc' } },
+        informe_cierre: {
+          include: {
+            archivos: { where: { NOT: { descripcion: DESCRIPCION_PDF_CIERRE } }, orderBy: { fecha_subida: 'asc' } },
+            autor: { select: { correo: true, funcionario: { select: { nombres: true, apellido_paterno: true } } } },
+          },
+        },
+      },
+    });
+    if (!a) throw new NotFoundException('Actividad no encontrada');
+    const i = a.informe_cierre;
+    const encuestas = await Promise.all(a.encuestas.map((e) => this.encuestas.resultados(e.id_encuesta)));
+    const f = i?.autor.funcionario;
+    const contenido = await generarPdfInforme({
+      numero: `IC-${a.fecha_inicio.getFullYear()}-${String(i?.id_informe ?? 0).padStart(3, '0')}`,
+      fecha_cierre: i?.fecha_cierre ?? null,
+      elaborado_por: f ? `${f.nombres} ${f.apellido_paterno}` : (i?.autor.correo ?? null),
+      actividad: a,
+      informe: i,
+      // Si el informe está cerrado, los totales son los que quedaron congelados al cerrarlo.
+      total_inscritos: i?.fecha_cierre ? i.total_inscritos : a._count.asistencias,
+      asistentes: a.asistencias.map(({ egresado: e }) => ({
+        rut: e.rut,
+        nombre: [e.nombres, e.apellido_paterno, e.apellido_materno].filter(Boolean).join(' '),
+        anio_egreso: e.anio_egreso,
+      })),
+      encuestas,
+      anexos: (i?.archivos ?? []).map((x) => ({ tipo: x.tipo, nombre: x.nombre_original, descripcion: x.descripcion })),
+    });
+    const base = a.nombre
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .toLowerCase();
+    return { contenido, nombre: `informe-cierre-${base || id_actividad}.pdf` };
+  }
+
   // ---------- Apoyo ----------
+
+  private async exigirInformeAbierto(id_actividad: number, mensaje = MENSAJE_CERRADO) {
+    const informe = await this.prisma.informe_cierre.findUnique({
+      where: { id_actividad },
+      select: { fecha_cierre: true },
+    });
+    if (informe?.fecha_cierre) throw new BadRequestException(mensaje);
+  }
 
   private async totalesAsistencia(id_actividad: number) {
     // Una sola consulta agrupada en vez de dos conteos.
@@ -360,9 +495,9 @@ export class ActividadesService {
   private async recalcularInforme(id_actividad: number) {
     const informe = await this.prisma.informe_cierre.findUnique({
       where: { id_actividad },
-      select: { id_informe: true },
+      select: { id_informe: true, fecha_cierre: true },
     });
-    if (informe) {
+    if (informe && !informe.fecha_cierre) {
       await this.prisma.informe_cierre.update({
         where: { id_actividad },
         data: await this.totalesAsistencia(id_actividad),

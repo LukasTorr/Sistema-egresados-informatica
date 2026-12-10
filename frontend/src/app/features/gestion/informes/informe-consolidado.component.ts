@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 
 import { API_URL, mensajeError } from '../../../core/api';
+import { descargarBlob, errorBlobAJson, nombreArchivo } from '../../../core/descargas';
 import { EncuestaResumen, etiquetaTipo, fechaHora } from '../actividades/actividades.model';
 
 interface FilaAsistencia {
@@ -25,6 +26,8 @@ interface DetalleActividad {
   asistencias: FilaAsistencia[];
   encuestas: EncuestaResumen[];
   informe_cierre: {
+    id_informe: number;
+    fecha_cierre: string | null;
     objetivo: string;
     flujo: string;
     resultados: string | null;
@@ -61,8 +64,8 @@ interface ResultadoEncuesta {
   template: `
     <div class="no-imprimir barra-acciones">
       <p class="volver"><a routerLink="..">← Volver a la actividad</a></p>
-      <button type="button" class="btn btn--primary" (click)="imprimir()" [disabled]="!a()">
-        Imprimir / guardar PDF
+      <button type="button" class="btn btn--primary" (click)="descargarPdf()" [disabled]="!a() || descargando()">
+        {{ descargando() ? 'Generando PDF…' : 'Descargar PDF' }}
       </button>
     </div>
 
@@ -73,11 +76,20 @@ interface ResultadoEncuesta {
     @if (a(); as a) {
       <article class="card informe">
         <header class="informe__cabecera">
-          <p class="informe__institucion">
-            Universidad de Tarapacá · Departamento de Ingeniería en Computación e Informática
+          <div class="informe__logos">
+            <img src="escudo-uta.png" alt="Escudo de la Universidad de Tarapacá" class="informe__escudo" />
+            <div class="informe__institucion">
+              <p class="informe__universidad">Universidad de Tarapacá</p>
+              <p>Departamento de Ingeniería en Computación e Informática</p>
+            </div>
+            <img src="logo-icci.png" alt="Ingeniería Civil en Computación e Informática" class="informe__icci" />
+          </div>
+          <h1 class="informe__titulo">Informe de cierre de actividad</h1>
+          <p class="informe__actividad">{{ a.nombre }}</p>
+          <p class="informe__fecha">
+            Informe N.º {{ numero() }}<br />
+            Arica, {{ fechaLarga(a.informe_cierre?.fecha_cierre) }}
           </p>
-          <h1 class="head__title">Informe de cierre: {{ a.nombre }}</h1>
-          <p class="texto-suave">Generado el {{ generado }}</p>
         </header>
 
         <section>
@@ -110,11 +122,7 @@ interface ResultadoEncuesta {
 
         <section>
           <h2 class="card__title">4. Asistencia</h2>
-          <div class="metricas">
-            <div class="metrica"><p class="metrica__label">Inscritos</p><p class="metrica__valor">{{ inscritos() }}</p></div>
-            <div class="metrica"><p class="metrica__label">Asistieron</p><p class="metrica__valor">{{ asistentes().length }}</p></div>
-            <div class="metrica"><p class="metrica__label">% de asistencia</p><p class="metrica__valor">{{ porcentaje() }}%</p></div>
-          </div>
+          <p class="texto">Inscritos: {{ inscritos() }}. Asistentes: {{ asistentes().length }}. Porcentaje de asistencia: {{ porcentaje() }} %.</p>
           <table class="tabla">
             <thead><tr><th>#</th><th>RUT</th><th>Nombre</th><th>Egreso</th></tr></thead>
             <tbody>
@@ -195,8 +203,22 @@ interface ResultadoEncuesta {
       .informe section { margin-top: 22px; }
       .informe section > .card__title { margin-bottom: 10px; }
       .encuesta__titulo { margin-top: 8px !important; }
-      .informe__cabecera { border-bottom: 2px solid var(--p-border); padding-bottom: 12px; }
-      .informe__institucion { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--p-muted); margin-bottom: 6px; }
+      .informe { max-width: 900px; margin: 0 auto; padding: 32px 40px; }
+      .informe__logos { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--p-ink); }
+      .informe__escudo { height: 64px; width: auto; }
+      .informe__institucion { flex: 1; text-align: center; font-size: 0.8rem; color: var(--p-ink); }
+      .informe__institucion p { margin: 0; }
+      .informe__universidad { font-weight: 700; font-size: 0.95rem; text-transform: uppercase; }
+      .informe__icci { height: 42px; width: auto; background: #fff; }
+      .informe__titulo { margin: 22px 0 2px; text-align: center; font-size: 1.1rem; font-weight: 700; text-transform: uppercase; color: var(--p-ink); }
+      .informe__actividad { margin: 0; text-align: center; color: var(--p-ink); }
+      .informe__fecha { margin: 16px 0 0; text-align: right; font-size: 0.8rem; color: var(--p-ink); }
+      .informe section > .card__title { text-transform: uppercase; font-size: 0.85rem; }
+      @media (max-width: 640px) {
+        .informe { padding: 20px 16px; }
+        .informe__logos { flex-wrap: wrap; }
+        .informe__icci { height: 36px; }
+      }
       .tabla--datos th { width: 140px; text-align: left; }
       .texto--pre { white-space: pre-line; }
       .encuesta { margin-bottom: 16px; }
@@ -219,11 +241,11 @@ export class InformeConsolidadoComponent {
 
   readonly etiquetaTipo = etiquetaTipo;
   readonly fechaHora = fechaHora;
-  readonly generado = new Date().toLocaleString('es-CL', { dateStyle: 'long', timeStyle: 'short' });
 
   readonly a = signal<DetalleActividad | null>(null);
   readonly resultados = signal<ResultadoEncuesta[]>([]);
   readonly error = signal<string | null>(null);
+  readonly descargando = signal(false);
 
   readonly asistentes = computed(() => this.a()?.asistencias.filter((r) => r.asistio) ?? []);
   readonly inscritos = computed(() => this.a()?.asistencias.length ?? 0);
@@ -257,7 +279,30 @@ export class InformeConsolidadoComponent {
     return Math.round((r.total_respuestas / this.asistentes().length) * 100);
   }
 
-  imprimir(): void {
-    window.print();
+  numero(): string {
+    const a = this.a();
+    if (!a) return '';
+    const id = a.informe_cierre?.id_informe;
+    return id ? `IC-${new Date(a.fecha_inicio).getFullYear()}-${String(id).padStart(3, '0')}` : '(sin guardar)';
+  }
+
+  fechaLarga(iso: string | null | undefined): string {
+    return (iso ? new Date(iso) : new Date()).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  descargarPdf(): void {
+    const a = this.a();
+    if (!a) return;
+    this.descargando.set(true);
+    errorBlobAJson(this.http.get(`${API_URL}/actividades/${a.id_actividad}/informe/pdf`, { responseType: 'blob' })).subscribe({
+      next: (pdf) => {
+        this.descargando.set(false);
+        descargarBlob(pdf, `informe-cierre-${nombreArchivo(a.nombre)}.pdf`);
+      },
+      error: (err) => {
+        this.descargando.set(false);
+        this.error.set(mensajeError(err, 'No fue posible generar el PDF.'));
+      },
+    });
   }
 }
