@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CanalComunicacion } from '@prisma/client';
+import { CanalComunicacion, TipoDestinoNotificacion } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { Recortar } from '../../common/transformadores';
@@ -53,4 +53,19 @@ export class CrearComunicacionDto {
   @IsInt()
   @Min(1950)
   anio_egreso_hasta?: number;
+
+  @ApiPropertyOptional({ enum: TipoDestinoNotificacion, default: TipoDestinoNotificacion.GENERAL })
+  @IsOptional()
+  @IsEnum(TipoDestinoNotificacion)
+  tipo_destino?: TipoDestinoNotificacion;
+
+  @ApiPropertyOptional({
+    example: 12,
+    description: 'ID del recurso al que lleva la notificación; obligatorio salvo destino GENERAL.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  id_destino?: number;
 }

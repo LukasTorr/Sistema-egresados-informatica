@@ -1,10 +1,11 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 
 import { AuthService } from '../../core/services/auth.service';
-import { NotificacionesService } from '../../core/services/notificaciones.service';
+import { Notificacion, NotificacionesService } from '../../core/services/notificaciones.service';
 import { TemaService } from '../../core/services/tema.service';
 import { CambioContrasenaComponent } from './cambio-contrasena.component';
 
@@ -76,6 +77,7 @@ const CONFIG: Record<string, ConfigRol> = {
   styleUrl: './panel-layout.component.css',
 })
 export class PanelLayoutComponent {
+  private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly notificaciones = inject(NotificacionesService);
@@ -158,7 +160,12 @@ export class PanelLayoutComponent {
     evento.stopPropagation();
     const abrir = this.menuAbierto() !== menu;
     this.menuAbierto.set(abrir ? menu : null);
-    if (abrir && menu === 'notificaciones') this.notificaciones.cargar();
+    if (abrir && menu === 'notificaciones') this.notificaciones.cargar(true);
+  }
+
+  abrirNotificacion(n: Notificacion): void {
+    if (n.id_notificacion !== null && !n.leida) this.notificaciones.marcarLeida(n.id_notificacion);
+    this.notificaciones.navegarDestino(n.tipo_destino, n.id_destino, n.id_comunicacion);
   }
 
   private actualizarSeccion(): void {

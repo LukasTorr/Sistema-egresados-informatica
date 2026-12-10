@@ -9,6 +9,7 @@ import {
   IsDateString,
   IsEnum,
   IsInt,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -91,6 +92,23 @@ export class CrearEncuestaDto {
   @ValidateNested({ each: true })
   @Type(() => PreguntaDto)
   preguntas?: PreguntaDto[];
+
+  @ApiPropertyOptional({ default: false, description: 'Emite notificación a los egresados al publicar' })
+  @IsOptional()
+  @IsBoolean()
+  notificar?: boolean;
+
+  @ApiPropertyOptional({ description: 'Mensaje de la notificación; si se omite se usa la descripción o el título' })
+  @IsOptional()
+  @Recortar()
+  @IsString()
+  @MaxLength(2000)
+  mensaje_notificacion?: string;
+
+  @ApiPropertyOptional({ enum: ['TODOS', 'ASISTENTES'], default: 'TODOS' })
+  @IsOptional()
+  @IsIn(['TODOS', 'ASISTENTES'])
+  destinatarios_notificacion?: 'TODOS' | 'ASISTENTES';
 }
 
 export class ActualizarEncuestaDto {

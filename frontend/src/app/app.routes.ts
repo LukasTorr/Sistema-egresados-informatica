@@ -191,6 +191,13 @@ export const routes: Routes = [
             (m) => m.ResponderEncuestaComponent,
           ),
       },
+      {
+        path: 'notificaciones/:tipo/:id',
+        loadComponent: () =>
+          import('./features/egresado/notificaciones/detalle-notificacion.component').then(
+            (m) => m.DetalleNotificacionComponent,
+          ),
+      },
       ajustes('Egresado'),
       { path: '**', redirectTo: '' },
     ],

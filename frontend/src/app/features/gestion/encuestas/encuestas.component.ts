@@ -14,6 +14,7 @@ interface EncuestaFila {
   activa: boolean;
   fecha_cierre: string | null;
   fecha_creacion: string;
+  disponible_para_responder: boolean;
   actividad: { id_actividad: number; nombre: string } | null;
   _count: { respuestas: number; preguntas: number };
 }
@@ -55,6 +56,9 @@ export class EncuestasComponent {
     url_forms: [''],
     id_actividad: [''],
     fecha_cierre: [''],
+    notificar: [false],
+    destinatarios_notificacion: ['TODOS' as 'TODOS' | 'ASISTENTES'],
+    mensaje_notificacion: [''],
     preguntas: this.fb.array<FormGroup>([]),
   });
 
@@ -101,6 +105,9 @@ export class EncuestasComponent {
 
     const errores: string[] = [];
     if (this.form.controls.titulo.invalid) errores.push('El título es obligatorio.');
+    if (v.notificar && v.destinatarios_notificacion === 'ASISTENTES' && !v.id_actividad) {
+      errores.push('Selecciona una actividad para notificar solo a sus asistentes.');
+    }
     if (esForms && !/^https?:\/\/\S+$/.test(v.url_forms.trim())) errores.push('Pega el enlace de Google Forms (https://…).');
     if (!esForms) {
       if (!v.preguntas.length) errores.push('Agrega al menos una pregunta.');
@@ -126,6 +133,9 @@ export class EncuestasComponent {
         url_forms: esForms ? v.url_forms.trim() : undefined,
         id_actividad: v.id_actividad ? Number(v.id_actividad) : undefined,
         fecha_cierre: v.fecha_cierre || undefined,
+        notificar: v.notificar,
+        destinatarios_notificacion: v.destinatarios_notificacion,
+        mensaje_notificacion: v.mensaje_notificacion || undefined,
         preguntas: esForms
           ? undefined
           : v.preguntas.map((p) => ({
@@ -143,7 +153,9 @@ export class EncuestasComponent {
           this.form.reset();
           this.agregarPregunta();
           this.mostrarFormulario.set(false);
-          this.mensajeOk.set(`Encuesta «${e.titulo}» publicada. Los egresados ya la ven en su sección Encuestas.`);
+          this.mensajeOk.set(
+            `Encuesta «${e.titulo}» publicada.${v.notificar ? ' Se emitió una notificación a los destinatarios seleccionados.' : ''} Las respuestas de Google Forms se consultan en el formulario externo.`,
+          );
           this.cargar();
         },
         error: (err) => {

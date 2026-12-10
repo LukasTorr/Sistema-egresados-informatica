@@ -97,18 +97,26 @@
           <div class="dropdown dropdown--notif" (click)="$event.stopPropagation()">
             <div class="dropdown__head">
               <p class="dropdown__title">Notificaciones</p>
-              @if (notificaciones.noLeidas() > 0) {
+              @if (notificaciones.lista().length > 0 && usuario()?.rol === 'egresado') {
                 <button type="button" class="dropdown__link" (click)="notificaciones.marcarTodasLeidas()">
-                  Marcar como leídas
+                  Marcar todas como leídas
                 </button>
               }
             </div>
+            <p class="dropdown__sub">
+              Avisos dirigidos a tu cuenta. Al abrir este menú se marcan como leídos los avisos visibles.
+            </p>
+            @if (notificaciones.error()) {
+              <p class="dropdown__sub" role="alert">{{ notificaciones.error() }}</p>
+            }
             <ul class="notif-list">
               @for (n of notificaciones.lista(); track n.id) {
                 <li class="notif" [class.notif--nueva]="notificaciones.esNueva(n)">
-                  <p class="notif__titulo">{{ n.titulo }}</p>
-                  <p class="notif__texto">{{ n.texto }}</p>
-                  <p class="notif__meta">{{ n.fecha }} · {{ n.autor }}</p>
+                  <button type="button" class="notif__action" (click)="abrirNotificacion(n)">
+                    <span class="notif__titulo">{{ n.titulo }}</span>
+                    <span class="notif__texto">{{ n.texto }}</span>
+                    <span class="notif__meta">{{ n.fecha }} · {{ n.autor }}</span>
+                  </button>
                 </li>
               } @empty {
                 <li class="notif notif--vacia">

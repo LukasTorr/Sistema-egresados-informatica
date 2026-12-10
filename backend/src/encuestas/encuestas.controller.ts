@@ -25,13 +25,21 @@ export class EncuestasController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Listar encuestas (el egresado ve solo las vigentes y si ya respondió)' })
+  @ApiOperation({
+    summary: 'Listar encuestas (el egresado ve solo las vigentes y si ya respondió)',
+    description:
+      'Las encuestas PLATAFORMA asociadas a una actividad solo se habilitan cuando termina; las encuestas FORMS ' +
+      'mantienen su disponibilidad según su estado y fecha de cierre.',
+  })
   listar(@UsuarioActual() usuario: UsuarioToken) {
     return this.encuestasService.listar(usuario);
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Ver una encuesta con sus preguntas' })
+  @ApiOperation({
+    summary: 'Ver una encuesta con sus preguntas',
+    description: 'Un egresado no puede abrir una encuesta PLATAFORMA asociada antes del término de la actividad.',
+  })
   obtener(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioToken) {
     return this.encuestasService.obtener(id, usuario);
   }
@@ -59,7 +67,10 @@ export class EncuestasController {
 
   @Post(':id/respuestas')
   @Roles(RolCuenta.EGRESADO)
-  @ApiOperation({ summary: 'El egresado responde una encuesta de la plataforma (una sola vez)' })
+  @ApiOperation({
+    summary: 'El egresado responde una encuesta de la plataforma (una sola vez)',
+    description: 'Las encuestas PLATAFORMA asociadas solo admiten respuesta después del término de la actividad.',
+  })
   responder(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ResponderEncuestaDto,

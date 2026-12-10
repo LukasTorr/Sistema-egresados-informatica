@@ -5,5 +5,6 @@ import { ComunicacionesService } from './comunicaciones.service';
 @Module({
   controllers: [ComunicacionesController],
   providers: [ComunicacionesService],
+  exports: [ComunicacionesService],
 })
 export class ComunicacionesModule {}

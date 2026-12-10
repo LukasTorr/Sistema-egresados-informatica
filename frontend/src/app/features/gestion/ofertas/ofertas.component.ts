@@ -112,6 +112,31 @@ function contactoRequerido(group: AbstractControl): ValidationErrors | null {
             <span class="field__hint field__hint--error">Indica un enlace o un correo para que los egresados postulen directamente.</span>
           }
 
+          <div class="field">
+            <label for="imagen_oferta">Afiche o imagen (JPG, PNG o WEBP; máximo 5 MB)</label>
+            <input id="imagen_oferta" type="file" accept="image/jpeg,image/png,image/webp" (change)="seleccionarImagen($event)" />
+            @if (previsualizacion()) {
+              <img class="afiche-preview" [src]="previsualizacion()" [alt]="'Vista previa del afiche de ' + form.controls.titulo.value" />
+            }
+            @if (editando() && imagenActual()) {
+              <button type="button" class="btn-tabla btn-tabla--peligro" (click)="eliminarAfiche()">Eliminar afiche actual</button>
+            }
+          </div>
+
+          @if (!editando()) {
+            <div class="field">
+              <label class="notificacion-check">
+                <input type="checkbox" formControlName="notificar" />
+                <span class="notificacion-check__texto">Notificar a los egresados al publicar</span>
+              </label>
+              @if (form.controls.notificar.value) {
+                <label for="mensaje_notificacion">Mensaje de notificación</label>
+                <textarea id="mensaje_notificacion" rows="3" formControlName="mensaje_notificacion"
+                  placeholder="Si se deja vacío, se usará la descripción o el título de la oferta."></textarea>
+              }
+            </div>
+          }
+
           <div class="acciones">
             @if (editando()) {
               <button type="button" class="btn btn--outline" (click)="cancelarEdicion()">Cancelar</button>
@@ -195,6 +220,15 @@ function contactoRequerido(group: AbstractControl): ValidationErrors | null {
         background: var(--p-surface); color: var(--p-ink); min-width: 220px;
       }
       .check-inline { display: flex; gap: 6px; align-items: center; font-size: 0.85rem; color: var(--p-muted); }
+      .notificacion-check {
+        display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; flex-wrap: wrap;
+        color: var(--p-ink); font-size: 0.84rem; line-height: 1.4;
+      }
+      .notificacion-check input[type='checkbox'] {
+        flex: 0 0 18px; width: 18px; min-width: 18px; height: 18px; margin: 0; padding: 0;
+      }
+      .notificacion-check__texto { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+      .afiche-preview { display: block; max-width: min(100%, 560px); max-height: 320px; object-fit: contain; margin-top: 10px; border-radius: 8px; }
       .paginacion { display: flex; gap: 12px; align-items: center; justify-content: flex-end; margin-top: 12px; }
     `,
   ],
@@ -224,6 +258,9 @@ export class OfertasComponent {
   readonly intentoFallido = signal(false);
   readonly mensajeOk = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly previsualizacion = signal<string | null>(null);
+  readonly imagenActual = signal(false);
+  private readonly archivoImagen = signal<File | null>(null);
 
   readonly form = this.fb.nonNullable.group(
     {
@@ -237,6 +274,8 @@ export class OfertasComponent {
       descripcion: [''],
       url_postulacion: [''],
       correo_contacto: ['', Validators.email],
+      notificar: [false],
+      mensaje_notificacion: [''],
     },
     { validators: contactoRequerido },
   );
@@ -263,8 +302,11 @@ export class OfertasComponent {
   }
 
   editar(o: Oferta): void {
+    this.limpiarPrevisualizacion();
     this.editando.set(o.id_oferta);
     this.mostrarFormulario.set(true);
+    this.imagenActual.set(!!o.imagen_archivo);
+    this.previsualizacion.set(o.imagen_archivo ? `${API_URL}/ofertas/${o.id_oferta}/imagen` : null);
     this.form.reset({
       titulo: o.titulo,
       empresa: o.empresa,
@@ -281,8 +323,10 @@ export class OfertasComponent {
   }
 
   cancelarEdicion(): void {
+    this.limpiarPrevisualizacion();
     this.editando.set(null);
     this.mostrarFormulario.set(false);
+    this.imagenActual.set(false);
     this.intentoFallido.set(false);
     this.form.reset();
   }
@@ -308,10 +352,24 @@ export class OfertasComponent {
     this.enviando.set(true);
     peticion.subscribe({
       next: (o) => {
-        this.enviando.set(false);
-        this.cancelarEdicion();
-        this.mensajeOk.set(id ? 'Oferta actualizada.' : `Oferta «${o.titulo}» publicada. Ya la ven los egresados.`);
-        this.cargar();
+        const archivo = this.archivoImagen();
+        if (!archivo) {
+          this.finalizarGuardado(o, id, v.notificar);
+          return;
+        }
+        const datosImagen = new FormData();
+        datosImagen.append('archivo', archivo);
+        this.http.post(`${API_URL}/ofertas/${o.id_oferta}/imagen`, datosImagen).subscribe({
+          next: () => this.finalizarGuardado(o, id, v.notificar),
+          error: (err) => {
+            this.enviando.set(false);
+            this.error.set(
+              `La oferta se guardó${v.notificar && !id ? ' y se notificó' : ''}, pero no se pudo guardar el afiche: ${mensajeError(err, 'error de carga')}`,
+            );
+            this.cancelarEdicion();
+            this.cargar();
+          },
+        });
       },
       error: (err) => {
         this.enviando.set(false);
@@ -343,6 +401,35 @@ export class OfertasComponent {
     });
   }
 
+  seleccionarImagen(evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const archivo = input.files?.[0];
+    if (!archivo) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type) || archivo.size > 5 * 1024 * 1024) {
+      this.error.set('El afiche debe ser JPG, PNG o WEBP y no superar 5 MB.');
+      input.value = '';
+      return;
+    }
+    this.limpiarPrevisualizacion();
+    this.archivoImagen.set(archivo);
+    this.previsualizacion.set(URL.createObjectURL(archivo));
+    this.error.set(null);
+  }
+
+  eliminarAfiche(): void {
+    const id = this.editando();
+    if (!id) return;
+    this.http.delete(`${API_URL}/ofertas/${id}/imagen`).subscribe({
+      next: () => {
+        this.imagenActual.set(false);
+        if (!this.archivoImagen()) this.previsualizacion.set(null);
+        this.mensajeOk.set('Afiche eliminado.');
+        this.cargar();
+      },
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible eliminar el afiche.')),
+    });
+  }
+
   buscar(texto: string): void {
     this.busqueda.set(texto.trim());
     this.irA(1);
@@ -361,6 +448,24 @@ export class OfertasComponent {
   private limpiar(): void {
     this.mensajeOk.set(null);
     this.error.set(null);
+  }
+
+  private finalizarGuardado(o: Oferta, id: number | null, notificar: boolean): void {
+    this.enviando.set(false);
+    this.cancelarEdicion();
+    this.mensajeOk.set(
+      id
+        ? 'Oferta actualizada.'
+        : `Oferta «${o.titulo}» publicada.${notificar ? ' Se emitió una notificación a los egresados.' : ''}`,
+    );
+    this.cargar();
+  }
+
+  private limpiarPrevisualizacion(): void {
+    const anterior = this.previsualizacion();
+    if (anterior?.startsWith('blob:')) URL.revokeObjectURL(anterior);
+    this.archivoImagen.set(null);
+    this.previsualizacion.set(null);
   }
 
   private cargar(): void {

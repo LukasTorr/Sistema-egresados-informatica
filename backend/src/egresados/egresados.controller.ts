@@ -15,6 +15,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiQuery,
   ApiTags,
@@ -31,6 +32,8 @@ import {
 } from './dto/contacto.dto';
 import { CrearEgresadoDto } from './dto/crear-egresado.dto';
 import { FiltroEgresadosDto } from './dto/filtro-egresados.dto';
+import { MetricasEgresadosRespuestaDto } from './dto/metricas-egresados.dto';
+import { FiltroMetricasEgresadosDto } from './dto/filtro-metricas-egresados.dto';
 import {
   ActualizarSituacionLaboralDto,
   SituacionLaboralDto,
@@ -83,7 +86,12 @@ export class EgresadosController {
   @Get('me')
   @Roles(RolCuenta.EGRESADO)
   @ApiTags('HU-02 · Consultar y actualizar egresados')
-  @ApiOperation({ summary: 'El egresado consulta su propio perfil' })
+  @ApiOperation({
+    summary: 'El egresado consulta su propio perfil',
+    description:
+      'Incluye ultima_actualizacion_situacion_laboral, tomada del último movimiento laboral registrado; ' +
+      'si no existe historial laboral, se usa la fecha de registro del perfil.',
+  })
   miPerfil(@UsuarioActual() usuario: UsuarioToken) {
     return this.egresadosService.obtener(this.egresadosService.idPropio(usuario));
   }
@@ -131,11 +139,18 @@ export class EgresadosController {
   @Get('metricas')
   @SoloPersonal()
   @ApiOperation({
-    summary: 'Métricas generales del directorio para el panel de Jefatura',
-    description: 'Totales de egresados, perfiles completos, empleabilidad, participación en actividades y encuestas.',
+    summary: 'Métricas del directorio para el panel de Jefatura, con filtro por cohorte',
+    description:
+      'Conserva los indicadores base y agrega distribuciones demográficas por especialidad, año de egreso y ciudad; ' +
+      'situación laboral actual por estado (porcentaje sobre todos los egresados); rangos de sueldo y conteos con/sin ' +
+      'dato (sobre egresados con situación actual); contacto registrado, actualización general del perfil en 12 meses; ' +
+      'y hasta 12 actividades iniciadas recientes con inscritos, asistentes y respuestas de encuestas PLATAFORMA. ' +
+      'anio_egreso_desde/anio_egreso_hasta filtran los datos por cohorte; informes de cierre y asistencia promedio ' +
+      'se mantienen como indicadores globales. La presencia de contacto no verifica que los datos sigan vigentes.',
   })
-  metricas() {
-    return this.egresadosService.metricas();
+  @ApiOkResponse({ type: MetricasEgresadosRespuestaDto })
+  metricas(@Query() filtro: FiltroMetricasEgresadosDto) {
+    return this.egresadosService.metricas(filtro);
   }
 
   @Get(':id')

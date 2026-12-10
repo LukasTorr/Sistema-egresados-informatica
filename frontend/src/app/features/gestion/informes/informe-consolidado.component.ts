@@ -8,8 +8,23 @@ import { EncuestaResumen, etiquetaTipo, fechaHora } from '../actividades/activid
 
 interface FilaAsistencia {
   id_asistencia: number;
+  id_egresado: number;
   asistio: boolean;
   egresado: { rut: string; nombres: string; apellido_paterno: string; apellido_materno: string | null; anio_egreso: number | null };
+}
+
+interface FilaInscripcion {
+  id_egresado: number;
+  egresado: FilaAsistencia['egresado'];
+}
+
+interface SesionInforme {
+  id_sesion: number;
+  titulo: string;
+  fecha_inicio: string;
+  fecha_termino: string | null;
+  lugar: string | null;
+  asistencias: FilaAsistencia[];
 }
 
 interface DetalleActividad {
@@ -22,13 +37,17 @@ interface DetalleActividad {
   fecha_inicio: string;
   fecha_termino: string | null;
   cupo: number | null;
-  asistencias: FilaAsistencia[];
+  inscripciones: FilaInscripcion[];
+  sesiones: SesionInforme[];
   encuestas: EncuestaResumen[];
   informe_cierre: {
     objetivo: string;
     flujo: string;
     resultados: string | null;
     observaciones: string | null;
+    total_inscritos: number;
+    total_asistentes: number;
+    porcentaje_asistencia: string | number;
     fecha_actualizacion: string;
     archivos: { id_archivo: number; tipo: 'INFORME' | 'EVIDENCIA'; nombre_original: string; descripcion: string | null }[];
   } | null;
@@ -112,13 +131,13 @@ interface ResultadoEncuesta {
           <h2 class="card__title">4. Asistencia</h2>
           <div class="metricas">
             <div class="metrica"><p class="metrica__label">Inscritos</p><p class="metrica__valor">{{ inscritos() }}</p></div>
-            <div class="metrica"><p class="metrica__label">Asistieron</p><p class="metrica__valor">{{ asistentes().length }}</p></div>
+            <div class="metrica"><p class="metrica__label">Asistieron</p><p class="metrica__valor">{{ totalAsistentes() }}</p></div>
             <div class="metrica"><p class="metrica__label">% de asistencia</p><p class="metrica__valor">{{ porcentaje() }}%</p></div>
           </div>
           <table class="tabla">
             <thead><tr><th>#</th><th>RUT</th><th>Nombre</th><th>Egreso</th></tr></thead>
             <tbody>
-              @for (r of asistentes(); track r.id_asistencia; let i = $index) {
+              @for (r of asistentes(); track r.id_egresado; let i = $index) {
                 <tr>
                   <td>{{ i + 1 }}</td>
                   <td>{{ r.egresado.rut }}</td>
@@ -130,6 +149,30 @@ interface ResultadoEncuesta {
               }
             </tbody>
           </table>
+          <h3 class="card__title">Desglose por sesión</h3>
+          <div class="tabla-wrap">
+            <table class="tabla">
+              <thead><tr><th>Sesión</th><th>Horario</th><th>Lugar</th><th>Asistentes</th></tr></thead>
+              <tbody>
+                @for (sesion of a.sesiones; track sesion.id_sesion) {
+                  <tr>
+                    <td>{{ sesion.titulo }}</td>
+                    <td>
+                      {{ fechaHora(sesion.fecha_inicio) }}
+                      @if (sesion.fecha_termino) { – {{ fechaHora(sesion.fecha_termino) }} }
+                    </td>
+                    <td>{{ sesion.lugar ?? '—' }}</td>
+                    <td>
+                      {{ asistentesEnSesion(sesion).length }} de {{ inscritos() }}
+                      <div class="texto-suave">{{ nombresEnSesion(sesion) || 'Sin asistentes registrados' }}</div>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="4" class="tabla__vacia">La actividad no tiene sesiones.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section>
@@ -138,11 +181,20 @@ interface ResultadoEncuesta {
             <div class="encuesta">
               <h3 class="encuesta__titulo">{{ r.titulo }}</h3>
               @if (r.modalidad === 'FORMS') {
-                <p class="texto-suave">Encuesta en Google Forms: los resultados están en el formulario ({{ r.url_forms }}).</p>
+                <p class="texto-suave">
+                  <strong>Resultados externos:</strong> las respuestas de Google Forms no se importan al sistema y
+                  deben revisarse directamente en el formulario.
+                </p>
+                @if (r.url_forms) {
+                  <a [href]="r.url_forms" target="_blank" rel="noopener">Abrir formulario de Google Forms</a>
+                }
               } @else {
+                <p class="texto-suave"><strong>Encuesta interna (Plataforma)</strong></p>
                 <p class="texto-suave">
                   {{ r.total_respuestas }} respuesta(s)
-                  @if (asistentes().length) { · {{ tasaRespuesta(r) }}% de los asistentes }
+                  @if (asistentes().length) {
+                    · {{ tasaRespuesta(r) }}% de {{ asistentes().length }} asistentes registrados
+                  }
                 </p>
                 @for (p of r.preguntas; track p.orden) {
                   <div class="pregunta">
@@ -225,11 +277,29 @@ export class InformeConsolidadoComponent {
   readonly resultados = signal<ResultadoEncuesta[]>([]);
   readonly error = signal<string | null>(null);
 
-  readonly asistentes = computed(() => this.a()?.asistencias.filter((r) => r.asistio) ?? []);
-  readonly inscritos = computed(() => this.a()?.asistencias.length ?? 0);
-  readonly porcentaje = computed(() =>
-    this.inscritos() ? Math.round((this.asistentes().length / this.inscritos()) * 100) : 0,
+  readonly asistentes = computed(() => {
+    const actividad = this.a();
+    if (!actividad) return [];
+    const ids = new Set(
+      actividad.sesiones.flatMap((sesion) =>
+        sesion.asistencias.filter((r) => r.asistio).map((r) => r.id_egresado),
+      ),
+    );
+    return actividad.inscripciones.filter((inscripcion) => ids.has(inscripcion.id_egresado));
+  });
+  readonly inscritos = computed(
+    () => this.a()?.informe_cierre?.total_inscritos ?? this.a()?.inscripciones.length ?? 0,
   );
+  readonly totalAsistentes = computed(
+    () => this.a()?.informe_cierre?.total_asistentes ?? this.asistentes().length,
+  );
+  readonly porcentaje = computed(() => {
+    const guardado = this.a()?.informe_cierre?.porcentaje_asistencia;
+    if (guardado !== undefined && guardado !== null) return Number(guardado);
+    return this.inscritos()
+      ? Number(((this.asistentes().length / this.inscritos()) * 100).toFixed(2))
+      : 0;
+  });
 
   constructor() {
     const id = Number(this.route.snapshot.paramMap.get('id'));
@@ -248,13 +318,23 @@ export class InformeConsolidadoComponent {
     });
   }
 
-  nombre(r: FilaAsistencia): string {
+  nombre(r: { egresado: FilaAsistencia['egresado'] }): string {
     const e = r.egresado;
     return [e.nombres, e.apellido_paterno, e.apellido_materno].filter(Boolean).join(' ');
   }
 
   tasaRespuesta(r: ResultadoEncuesta): number {
     return Math.round((r.total_respuestas / this.asistentes().length) * 100);
+  }
+
+  asistentesEnSesion(sesion: SesionInforme): FilaAsistencia[] {
+    return sesion.asistencias.filter((asistencia) => asistencia.asistio);
+  }
+
+  nombresEnSesion(sesion: SesionInforme): string {
+    return this.asistentesEnSesion(sesion)
+      .map((asistencia) => this.nombre(asistencia))
+      .join(', ');
   }
 
   imprimir(): void {

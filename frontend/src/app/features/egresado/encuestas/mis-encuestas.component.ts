@@ -13,6 +13,7 @@ interface EncuestaEgresado {
   url_forms: string | null;
   fecha_cierre: string | null;
   respondida: boolean;
+  disponible_para_responder: boolean;
   actividad: { id_actividad: number; nombre: string } | null;
   _count: { preguntas: number };
 }
@@ -46,6 +47,8 @@ interface EncuestaEgresado {
             <span class="estado">Respondida</span>
           } @else if (e.modalidad === 'FORMS') {
             <a class="btn btn--primary" [href]="e.url_forms" target="_blank" rel="noopener">Responder en Google Forms</a>
+          } @else if (!e.disponible_para_responder) {
+            <span class="texto-suave" role="status">Disponible al finalizar la actividad</span>
           } @else {
             <a class="btn btn--primary" [routerLink]="[e.id_encuesta]">Responder</a>
           }

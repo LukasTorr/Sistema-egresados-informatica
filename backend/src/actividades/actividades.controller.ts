@@ -69,18 +69,28 @@ export class ActividadesController {
   @Post('asistencia-codigo')
   @Roles(RolCuenta.EGRESADO)
   @ApiOperation({
-    summary: 'El egresado registra su asistencia con el código de la actividad (HU-08)',
-    description: 'Válido desde una hora antes del inicio hasta el término de la actividad.',
+    summary: 'El egresado registra su asistencia con el código de una sesión (HU-08)',
+    description: 'Válido desde una hora antes del inicio hasta el término de esa sesión.',
   })
   asistenciaConCodigo(@Body() dto: AsistenciaConCodigoDto, @UsuarioActual() usuario: UsuarioToken) {
     return this.actividadesService.registrarAsistenciaConCodigo(dto.codigo, usuario);
+  }
+
+  @Get('sesiones/:id')
+  @Roles(RolCuenta.EGRESADO)
+  @ApiOperation({ summary: 'Ver una sesión sin exponer su código de asistencia' })
+  obtenerSesionEgresado(
+    @Param('id', ParseIntPipe) id: number,
+    @UsuarioActual() usuario: UsuarioToken,
+  ) {
+    return this.actividadesService.obtenerSesionEgresado(id, usuario);
   }
 
   // ---- actividades ----
 
   @Post()
   @SoloPersonal()
-  @ApiOperation({ summary: 'Crear actividad (nombre, objetivo, tipo, fecha y lugar)' })
+  @ApiOperation({ summary: 'Crear actividad con una o varias sesiones' })
   crear(@Body() dto: CrearActividadDto, @UsuarioActual() usuario: UsuarioToken) {
     return this.actividadesService.crear(dto, usuario);
   }
@@ -99,15 +109,17 @@ export class ActividadesController {
   }
 
   @Get(':id')
-  @SoloPersonal()
-  @ApiOperation({ summary: 'Detalle con asistencia, encuestas e informe de cierre' })
-  obtener(@Param('id', ParseIntPipe) id: number) {
-    return this.actividadesService.obtener(id);
+  @ApiOperation({
+    summary: 'Detalle de actividad',
+    description: 'El egresado recibe solo datos propios y no recibe códigos de asistencia ni información de otros.',
+  })
+  obtener(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioToken) {
+    return this.actividadesService.obtener(id, usuario);
   }
 
   @Patch(':id')
   @SoloPersonal()
-  @ApiOperation({ summary: 'Modificar actividad' })
+  @ApiOperation({ summary: 'Modificar actividad y sus sesiones' })
   actualizar(@Param('id', ParseIntPipe) id: number, @Body() dto: ActualizarActividadDto) {
     return this.actividadesService.actualizar(id, dto);
   }
@@ -139,16 +151,37 @@ export class ActividadesController {
 
   @Post(':id/codigo-asistencia')
   @SoloPersonal()
-  @ApiOperation({ summary: 'Generar un nuevo código de asistencia (invalida el anterior)' })
+  @ApiOperation({ summary: 'Regenerar el código de la única sesión (compatibilidad)' })
   regenerarCodigo(@Param('id', ParseIntPipe) id: number) {
     return this.actividadesService.regenerarCodigo(id);
   }
 
+  @Post(':id/sesiones/:id_sesion/codigo-asistencia')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Generar un nuevo código de asistencia para una sesión' })
+  regenerarCodigoSesion(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('id_sesion', ParseIntPipe) id_sesion: number,
+  ) {
+    return this.actividadesService.regenerarCodigo(id, id_sesion);
+  }
+
   @Post(':id/asistencias')
   @SoloPersonal()
-  @ApiOperation({ summary: 'Registrar asistencia de un egresado por RUT (lo inscribe si no lo estaba)' })
+  @ApiOperation({ summary: 'Registrar asistencia por RUT en la única sesión (compatibilidad)' })
   registrarAsistencia(@Param('id', ParseIntPipe) id: number, @Body() dto: RegistrarAsistenciaDto) {
     return this.actividadesService.registrarAsistencia(id, dto);
+  }
+
+  @Post(':id/sesiones/:id_sesion/asistencias')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Registrar por RUT la asistencia a una sesión; inscribe a nivel de actividad si hace falta' })
+  registrarAsistenciaSesion(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('id_sesion', ParseIntPipe) id_sesion: number,
+    @Body() dto: RegistrarAsistenciaDto,
+  ) {
+    return this.actividadesService.registrarAsistencia(id, dto, id_sesion);
   }
 
   @Patch(':id/asistencias/:id_egresado')
@@ -160,6 +193,18 @@ export class ActividadesController {
     @Body() dto: MarcarAsistenciaDto,
   ) {
     return this.actividadesService.marcarAsistencia(id, id_egresado, dto.asistio);
+  }
+
+  @Patch(':id/sesiones/:id_sesion/asistencias/:id_egresado')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Marcar asistencia/inasistencia de una persona en una sesión' })
+  marcarAsistenciaSesion(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('id_sesion', ParseIntPipe) id_sesion: number,
+    @Param('id_egresado', ParseIntPipe) id_egresado: number,
+    @Body() dto: MarcarAsistenciaDto,
+  ) {
+    return this.actividadesService.marcarAsistencia(id, id_egresado, dto.asistio, id_sesion);
   }
 
   @Delete(':id/asistencias/:id_egresado')

@@ -46,6 +46,17 @@ export interface EncuestaResumen {
   activa: boolean;
 }
 
+export interface SesionActividad {
+  id_sesion: number;
+  titulo: string;
+  fecha_inicio: string;
+  fecha_termino: string | null;
+  lugar: string | null;
+  codigo_asistencia?: string;
+  asistio?: boolean;
+  total_asistentes?: number;
+}
+
 export interface Actividad {
   id_actividad: number;
   nombre: string;
@@ -56,6 +67,7 @@ export interface Actividad {
   fecha_inicio: string;
   fecha_termino: string | null;
   cupo: number | null;
+  sesiones: SesionActividad[];
   cupos_disponibles: number | null;
   encuestas: EncuestaResumen[];
   total_inscritos: number;

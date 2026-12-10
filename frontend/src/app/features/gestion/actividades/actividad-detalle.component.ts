@@ -1,11 +1,18 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { API_URL, mensajeError } from '../../../core/api';
 import { formatearRut, rutValidator } from '../../../core/validators/rut.validator';
-import { EncuestaResumen, TipoActividad, etiquetaTipo, fechaHora } from './actividades.model';
+import {
+  EncuestaResumen,
+  SesionActividad,
+  TipoActividad,
+  TIPOS_ACTIVIDAD,
+  etiquetaTipo,
+  fechaHora,
+} from './actividades.model';
 
 interface EgresadoAsistencia {
   id_egresado: number;
@@ -22,6 +29,30 @@ interface Asistencia {
   asistio: boolean;
   egresado: EgresadoAsistencia;
 }
+
+interface Inscripcion {
+  id_inscripcion: number;
+  id_egresado: number;
+  egresado: EgresadoAsistencia;
+}
+
+interface SesionDetalle extends SesionActividad {
+  codigo_asistencia: string;
+  asistencias: Asistencia[];
+}
+
+interface FilaSesion extends Inscripcion {
+  id_asistencia: number | null;
+  asistio: boolean;
+}
+
+type FormularioSesion = FormGroup<{
+  id_sesion: FormControl<number | null>;
+  titulo: FormControl<string>;
+  fecha_inicio: FormControl<string>;
+  fecha_termino: FormControl<string>;
+  lugar: FormControl<string>;
+}>;
 
 interface ArchivoInforme {
   id_archivo: number;
@@ -56,8 +87,8 @@ interface ActividadDetalle {
   fecha_inicio: string;
   fecha_termino: string | null;
   cupo: number | null;
-  codigo_asistencia: string | null;
-  asistencias: Asistencia[];
+  inscripciones: Inscripcion[];
+  sesiones: SesionDetalle[];
   encuestas: EncuestaResumen[];
   informe_cierre: InformeCierre | null;
 }
@@ -77,6 +108,7 @@ export class ActividadDetalleComponent {
 
   readonly etiquetaTipo = etiquetaTipo;
   readonly fechaHora = fechaHora;
+  readonly tipos = TIPOS_ACTIVIDAD;
 
   private readonly id = Number(this.route.snapshot.paramMap.get('id'));
   private readonly base = `${API_URL}/actividades/${this.id}`;
@@ -88,12 +120,48 @@ export class ActividadDetalleComponent {
   readonly subiendo = signal(false);
   readonly confirmandoEliminar = signal(false);
   readonly archivoElegido = signal<File | null>(null);
+  readonly editandoActividad = signal(false);
+  readonly sesionSeleccionadaId = signal<number | null>(null);
 
-  readonly asistentes = computed(() => this.actividad()?.asistencias.filter((a) => a.asistio).length ?? 0);
-  readonly inscritos = computed(() => this.actividad()?.asistencias.length ?? 0);
+  readonly sesionActual = computed(
+    () =>
+      this.actividad()?.sesiones.find((s) => s.id_sesion === this.sesionSeleccionadaId()) ??
+      this.actividad()?.sesiones[0] ??
+      null,
+  );
+  readonly asistentesSesion = computed((): FilaSesion[] => {
+    const actividad = this.actividad();
+    const sesion = this.sesionActual();
+    if (!actividad || !sesion) return [];
+    return actividad.inscripciones.map((inscripcion) => {
+      const asistencia = sesion.asistencias.find((r) => r.id_egresado === inscripcion.id_egresado);
+      return {
+        ...inscripcion,
+        id_asistencia: asistencia?.id_asistencia ?? null,
+        asistio: asistencia?.asistio ?? false,
+      };
+    });
+  });
+  readonly asistentes = computed(() => {
+    const ids =
+      this.actividad()?.sesiones.flatMap((sesion) =>
+        sesion.asistencias.filter((r) => r.asistio).map((r) => r.id_egresado),
+      ) ?? [];
+    return new Set(ids).size;
+  });
+  readonly inscritos = computed(() => this.actividad()?.inscripciones.length ?? 0);
   readonly porcentaje = computed(() =>
     this.inscritos() ? Math.round((this.asistentes() / this.inscritos()) * 100) : 0,
   );
+
+  readonly formActividad = this.fb.nonNullable.group({
+    nombre: ['', Validators.required],
+    objetivo: ['', Validators.required],
+    descripcion: [''],
+    tipo: ['ENCUENTRO_EGRESADOS' as TipoActividad],
+    cupo: [null as number | null, Validators.min(1)],
+    sesiones: this.fb.array<FormularioSesion>([]),
+  });
 
   readonly formAsistencia = this.fb.nonNullable.group({
     rut: ['', [Validators.required, rutValidator()]],
@@ -115,6 +183,10 @@ export class ActividadDetalleComponent {
     this.cargar();
   }
 
+  get sesionesFormulario(): FormArray<FormularioSesion> {
+    return this.formActividad.controls.sesiones;
+  }
+
   nombre(e: EgresadoAsistencia): string {
     return [e.nombres, e.apellido_paterno, e.apellido_materno].filter(Boolean).join(' ');
   }
@@ -130,25 +202,40 @@ export class ActividadDetalleComponent {
       this.formAsistencia.markAllAsTouched();
       return;
     }
-    this.http.post<Asistencia>(`${this.base}/asistencias`, { rut: this.formAsistencia.getRawValue().rut }).subscribe({
-      next: (a) => {
-        this.formAsistencia.reset();
-        this.mensajeOk.set(`Asistencia registrada: ${this.nombre(a.egresado)}.`);
-        this.cargar();
-      },
-      error: (err) => this.error.set(mensajeError(err, 'No fue posible registrar la asistencia.')),
-    });
+    const sesion = this.sesionActual();
+    if (!sesion) {
+      this.error.set('La actividad no tiene una sesión disponible.');
+      return;
+    }
+    this.http
+      .post<Asistencia>(`${this.base}/sesiones/${sesion.id_sesion}/asistencias`, {
+        rut: this.formAsistencia.getRawValue().rut,
+      })
+      .subscribe({
+        next: (a) => {
+          this.formAsistencia.reset();
+          this.mensajeOk.set(`Asistencia registrada en «${sesion.titulo}»: ${this.nombre(a.egresado)}.`);
+          this.cargar();
+        },
+        error: (err) => this.error.set(mensajeError(err, 'No fue posible registrar la asistencia.')),
+      });
   }
 
-  alternarAsistencia(a: Asistencia): void {
+  alternarAsistencia(a: FilaSesion): void {
+    const sesion = this.sesionActual();
+    if (!sesion) return;
     this.limpiarMensajes();
-    this.http.patch(`${this.base}/asistencias/${a.id_egresado}`, { asistio: !a.asistio }).subscribe({
-      next: () => this.cargar(),
-      error: (err) => this.error.set(mensajeError(err, 'No fue posible actualizar la asistencia.')),
-    });
+    this.http
+      .patch(`${this.base}/sesiones/${sesion.id_sesion}/asistencias/${a.id_egresado}`, {
+        asistio: !a.asistio,
+      })
+      .subscribe({
+        next: () => this.cargar(),
+        error: (err) => this.error.set(mensajeError(err, 'No fue posible actualizar la asistencia.')),
+      });
   }
 
-  quitar(a: Asistencia): void {
+  quitar(a: FilaSesion): void {
     this.limpiarMensajes();
     this.http.delete(`${this.base}/asistencias/${a.id_egresado}`).subscribe({
       next: () => this.cargar(),
@@ -240,15 +327,101 @@ export class ActividadDetalleComponent {
     return bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
   }
 
-  regenerarCodigo(): void {
+  seleccionarSesion(evento: Event): void {
+    const id = Number((evento.target as HTMLSelectElement).value);
+    this.sesionSeleccionadaId.set(Number.isInteger(id) ? id : null);
+  }
+
+  agregarSesion(): void {
+    this.sesionesFormulario.push(this.nuevaSesionFormulario());
+  }
+
+  quitarSesion(indice: number): void {
+    if (this.sesionesFormulario.length > 1) this.sesionesFormulario.removeAt(indice);
+  }
+
+  guardarActividad(): void {
     this.limpiarMensajes();
-    this.http.post<{ codigo_asistencia: string }>(`${this.base}/codigo-asistencia`, {}).subscribe({
-      next: (r) => {
-        this.actividad.update((a) => (a ? { ...a, codigo_asistencia: r.codigo_asistencia } : a));
-        this.mensajeOk.set('Se generó un código nuevo. El anterior ya no sirve.');
-      },
-      error: (err) => this.error.set(mensajeError(err, 'No fue posible generar el código.')),
+    if (this.formActividad.invalid) {
+      this.formActividad.markAllAsTouched();
+      return;
+    }
+    const v = this.formActividad.getRawValue();
+    this.http
+      .patch(this.base, {
+        nombre: v.nombre,
+        objetivo: v.objetivo,
+        descripcion: v.descripcion || undefined,
+        tipo: v.tipo,
+        cupo: v.cupo || undefined,
+        sesiones: v.sesiones.map((sesion) => ({
+          id_sesion: sesion.id_sesion ?? undefined,
+          titulo: sesion.titulo,
+          fecha_inicio: new Date(sesion.fecha_inicio).toISOString(),
+          fecha_termino: sesion.fecha_termino ? new Date(sesion.fecha_termino).toISOString() : undefined,
+          lugar: sesion.lugar || undefined,
+        })),
+      })
+      .subscribe({
+        next: () => {
+          this.editandoActividad.set(false);
+          this.formActividad.markAsPristine();
+          this.mensajeOk.set('Actividad y sesiones actualizadas.');
+          this.cargar();
+        },
+        error: (err) => this.error.set(mensajeError(err, 'No fue posible actualizar la actividad.')),
+      });
+  }
+
+  private nuevaSesionFormulario(sesion?: SesionActividad): FormularioSesion {
+    return new FormGroup({
+      id_sesion: new FormControl<number | null>(sesion?.id_sesion ?? null),
+      titulo: new FormControl(sesion?.titulo ?? `Sesión ${this.sesionesFormulario.length + 1}`, {
+        nonNullable: true,
+        validators: [Validators.required],
+      }),
+      fecha_inicio: new FormControl(sesion ? this.fechaInput(sesion.fecha_inicio) : '', {
+        nonNullable: true,
+        validators: [Validators.required],
+      }),
+      fecha_termino: new FormControl(sesion ? this.fechaInput(sesion.fecha_termino) : '', {
+        nonNullable: true,
+      }),
+      lugar: new FormControl(sesion?.lugar ?? '', { nonNullable: true }),
     });
+  }
+
+  private fechaInput(fecha: string | null): string {
+    if (!fecha) return '';
+    const valor = new Date(fecha);
+    return new Date(valor.getTime() - valor.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  }
+
+  regenerarCodigo(): void {
+    const sesion = this.sesionActual();
+    if (!sesion) return;
+    this.limpiarMensajes();
+    this.http
+      .post<{ codigo_asistencia: string }>(
+        `${this.base}/sesiones/${sesion.id_sesion}/codigo-asistencia`,
+        {},
+      )
+      .subscribe({
+        next: (r) => {
+          this.actividad.update((a) =>
+            a
+              ? {
+                  ...a,
+                  sesiones: a.sesiones.map((s) =>
+                    s.id_sesion === sesion.id_sesion ? { ...s, codigo_asistencia: r.codigo_asistencia } : s,
+                  ),
+                }
+              : a,
+          );
+          this.mensajeOk.set(`Se generó un código nuevo para «${sesion.titulo}». El anterior ya no sirve.`);
+        },
+        error: (err) => this.error.set(mensajeError(err, 'No fue posible generar el código.')),
+      });
   }
 
   /** HU-08: lista de asistentes en CSV (se abre en Excel). */
@@ -257,9 +430,18 @@ export class ActividadDetalleComponent {
     if (!a) return;
     const celda = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const filas = [
-      ['RUT', 'Nombre', 'Año de egreso', 'Estado'].map(celda).join(';'),
-      ...a.asistencias.map((r) =>
-        [r.egresado.rut, this.nombre(r.egresado), r.egresado.anio_egreso, r.asistio ? 'Asistió' : 'Inscrito (no asistió)']
+      ['RUT', 'Nombre', 'Año de egreso', ...a.sesiones.map((sesion) => sesion.titulo)].map(celda).join(';'),
+      ...a.inscripciones.map((inscripcion) =>
+        [
+          inscripcion.egresado.rut,
+          this.nombre(inscripcion.egresado),
+          inscripcion.egresado.anio_egreso,
+          ...a.sesiones.map((sesion) =>
+            sesion.asistencias.find((r) => r.id_egresado === inscripcion.id_egresado)?.asistio
+              ? 'Asistió'
+              : 'No asistió',
+          ),
+        ]
           .map(celda)
           .join(';'),
       ),
@@ -293,6 +475,20 @@ export class ActividadDetalleComponent {
       next: (a) => {
         const primeraCarga = !this.actividad();
         this.actividad.set(a);
+        if (!a.sesiones.some((sesion) => sesion.id_sesion === this.sesionSeleccionadaId())) {
+          this.sesionSeleccionadaId.set(a.sesiones[0]?.id_sesion ?? null);
+        }
+        if (primeraCarga || this.formActividad.pristine) {
+          this.formActividad.patchValue({
+            nombre: a.nombre,
+            objetivo: a.objetivo,
+            descripcion: a.descripcion ?? '',
+            tipo: a.tipo,
+            cupo: a.cupo,
+          });
+          this.sesionesFormulario.clear();
+          a.sesiones.forEach((sesion) => this.sesionesFormulario.push(this.nuevaSesionFormulario(sesion)));
+        }
         if (primeraCarga || this.formInforme.pristine) {
           const i = a.informe_cierre;
           this.formInforme.reset({
