@@ -335,3 +335,36 @@ a.btn,
   flex: 1 1 260px;
   margin: 0;
 }
+
+/* Informe de cierre cerrado */
+.aviso-cierre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--p-border);
+  background: var(--p-bg);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  color: var(--p-ink);
+}
+
+.aviso-cierre p {
+  margin: 0;
+  flex: 1 1 320px;
+}
+
+.acciones .confirmacion {
+  align-self: center;
+  flex: 1 1 260px;
+  text-align: right;
+}
+
+.field textarea:disabled {
+  background: var(--p-bg, #f4f6f9);
+  color: var(--p-ink);
+  cursor: default;
+}

@@ -7,5 +7,6 @@ import { EncuestasService } from './encuestas.service';
   imports: [ComunicacionesModule],
   controllers: [EncuestasController],
   providers: [EncuestasService],
+  exports: [EncuestasService],
 })
 export class EncuestasModule {}
