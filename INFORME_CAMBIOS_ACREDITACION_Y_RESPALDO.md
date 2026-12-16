@@ -26,7 +26,6 @@ El sistema puede apoyar la recopilación y presentación de evidencia sobre egre
 | Ofertas | Publicación y consulta de ofertas. | Se agregó carga opcional de afiche con límites de tipo/tamaño y limpieza del archivo al reemplazarlo o eliminarlo. El egresado puede abrir el detalle de la oferta desde Inicio/listados y notificaciones. |
 | Experiencia del egresado | Inicio, perfil y consulta de módulos. | Inicio presenta encuestas disponibles, diferencia avisos del departamento de notificaciones y facilita abrir destinos. El aviso de actualización laboral se calcula con fechas reales; guardar el perfil vuelve a cargar el estado desde el backend. |
 | Datos ficticios | Seed base de administrador/especialidades. | Se agregó `npm run prisma:seed:demo`, separado del seed base, para cargar volumen de egresados y participación de demostración. |
-| Documentación | Orientación general del repositorio. | Se actualizó `.github/copilot-instructions.md` con mapa de módulos, contratos, brechas y convenciones para cambios. |
 
 ### Datos de demostración
 
