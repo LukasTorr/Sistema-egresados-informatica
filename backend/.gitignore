@@ -1,5 +1,11 @@
 node_modules/
 dist/
-.env
 *.log
 uploads/
+
+# Variables de entorno reales (tienen contraseñas): nunca al repositorio.
+# Solo se suben las plantillas *.example.
+.env
+.env.*
+!.env.example
+!.env.production.example

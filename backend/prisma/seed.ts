@@ -1,7 +1,8 @@
-import 'dotenv/config';
 import { PrismaClient, RolCuenta, CargoFuncionario, RolFuncionario } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { cargarEntorno, ES_PRODUCCION } from '../src/config/entorno';
 
+cargarEntorno();
 const prisma = new PrismaClient();
 
 const ESPECIALIDADES = [
@@ -10,12 +11,16 @@ const ESPECIALIDADES = [
 ];
 
 async function main() {
+  const correo = (process.env.ADMIN_CORREO ?? 'admin@icci.cl').toLowerCase();
+  const contrasena = process.env.ADMIN_CONTRASENA ?? 'Admin1234';
+  if (ES_PRODUCCION && (contrasena === 'Admin1234' || contrasena.length < 12)) {
+    throw new Error('En producción define ADMIN_CONTRASENA (12 caracteres o más, distinta de la de ejemplo)');
+  }
+
   for (const nombre of ESPECIALIDADES) {
     await prisma.especialidad.upsert({ where: { nombre }, update: {}, create: { nombre } });
   }
 
-  const correo = (process.env.ADMIN_CORREO ?? 'admin@icci.cl').toLowerCase();
-  const contrasena = process.env.ADMIN_CONTRASENA ?? 'Admin1234';
   await prisma.cuenta.upsert({
     where: { correo },
     update: {},
@@ -35,7 +40,8 @@ async function main() {
     },
   });
 
-  console.log(`Seed listo. Admin: ${correo} / ${contrasena}`);
+  // En producción no se muestra la contraseña en la consola (quedaría en los logs del servidor).
+  console.log(`Seed listo. Admin: ${correo}${ES_PRODUCCION ? '' : ` / ${contrasena}`}`);
 }
 
 main()

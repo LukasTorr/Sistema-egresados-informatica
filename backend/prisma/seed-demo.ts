@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import {
   EstadoLaboral,
   EstadoPerfil,
@@ -12,7 +11,12 @@ import {
   TipoPregunta,
   TipoTelefono,
 } from '@prisma/client';
+import { cargarEntorno, ES_PRODUCCION } from '../src/config/entorno';
 
+cargarEntorno();
+if (ES_PRODUCCION) {
+  throw new Error('seed-demo carga datos de prueba: no se ejecuta con NODE_ENV=production');
+}
 const prisma = new PrismaClient();
 const CANTIDAD_EGRESADOS = 96;
 const CODIGOS_ACTIVIDAD = Array.from({ length: 20 }, (_, i) => `D${String(i + 1).padStart(5, '0')}`);

@@ -1,4 +1,7 @@
-export const API_URL = 'http://localhost:3000/api';
+import { environment } from '../../environments/environment';
+
+/** Dirección base de la API; cambia según el entorno (src/environments). */
+export const API_URL = environment.apiUrl;
 
 export function mensajeError(err: any, porDefecto: string): string {
   const msg = err?.error?.message;

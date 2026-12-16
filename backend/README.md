@@ -67,6 +67,8 @@ y ajusta `DATABASE_URL` con tu usuario y contraseña de MySQL:
 DATABASE_URL="mysql://root:TU_PASSWORD@localhost:3306/sistema_egresados"
 ```
 Cambia también `JWT_SECRET` por un texto largo y aleatorio.
+> Este `.env` es solo para desarrollo. En producción se usa `.env.production` (plantilla
+> `.env.production.example`) con `NODE_ENV=production`; ver [DESPLIEGUE.md](../DESPLIEGUE.md).
 > Si tu contraseña tiene caracteres especiales (`@`, `#`, `/`…), escríbelos codificados (ej: `@` → `%40`).
 
 ### 4. Crear las tablas (migración)

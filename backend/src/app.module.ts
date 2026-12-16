@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { ComunicacionesModule } from './comunicaciones/comunicaciones.module';
+import { RUTA_ENTORNO, validarEntorno } from './config/entorno';
 import { CorreoModule } from './correo/correo.module';
 import { EgresadosModule } from './egresados/egresados.module';
 import { EncuestasModule } from './encuestas/encuestas.module';
@@ -16,7 +17,8 @@ import { UsuariosModule } from './usuarios/usuarios.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    // Lee .env en desarrollo o .env.production con NODE_ENV=production (ver config/entorno.ts).
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: RUTA_ENTORNO, validate: validarEntorno }),
     PrismaModule,
     AuthModule,
     UsuariosModule,

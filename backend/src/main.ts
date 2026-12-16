@@ -1,7 +1,8 @@
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { ARCHIVO_ENTORNO, ES_PRODUCCION } from './config/entorno';
 import { PrismaExcepcionFilter } from './common/filtros/prisma-excepcion.filter';
 import { fabricaErroresValidacion } from './common/validacion';
 
@@ -24,6 +25,19 @@ async function bootstrap() {
     }),
   );
 
+  // Swagger: activo en desarrollo; en producción solo si SWAGGER_HABILITADO=true.
+  const swaggerHabilitado = (process.env.SWAGGER_HABILITADO ?? (ES_PRODUCCION ? 'false' : 'true')).trim() === 'true';
+  if (swaggerHabilitado) configurarSwagger(app);
+
+  const port = process.env.PORT ?? 3000;
+  await app.listen(port);
+  const logger = new Logger('Bootstrap');
+  logger.log(`Entorno: ${ES_PRODUCCION ? 'producción' : 'desarrollo'} (variables de ${ARCHIVO_ENTORNO})`);
+  logger.log(`API escuchando en http://localhost:${port}/api`);
+  if (swaggerHabilitado) logger.log(`Swagger disponible en http://localhost:${port}/docs`);
+}
+
+function configurarSwagger(app: INestApplication) {
   const config = new DocumentBuilder()
     .setTitle('Sistema de Seguimiento de Egresados ICCI')
     .setDescription(
@@ -41,11 +55,5 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, document, {
     swaggerOptions: { persistAuthorization: true },
   });
-
-  const port = process.env.PORT ?? 3000;
-  await app.listen(port);
-  const logger = new Logger('Bootstrap');
-  logger.log(`API escuchando en http://localhost:${port}/api`);
-  logger.log(`Swagger disponible en http://localhost:${port}/docs`);
 }
 void bootstrap();

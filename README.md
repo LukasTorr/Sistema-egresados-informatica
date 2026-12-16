@@ -23,6 +23,13 @@
 
 Cuenta de administrador del seed: `admin@icci.cl` / `Admin1234`.
 
+## Despliegue en producción
+
+Las variables están separadas por entorno: `backend/.env` (desarrollo, plantilla `.env.example`) y
+`backend/.env.production` (producción con `NODE_ENV=production`, plantilla `.env.production.example`).
+El frontend usa `src/environments/environment.ts` en desarrollo y `environment.prod.ts` al compilar.
+Los pasos completos están en [DESPLIEGUE.md](DESPLIEGUE.md).
+
 ## Cambios de la reunión con el cliente (18-11-2026)
 
 - Los egresados activan su cuenta **solo con el RUT** y pueden iniciar sesión con RUT o correo.
