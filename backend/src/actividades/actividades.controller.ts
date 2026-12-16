@@ -233,34 +233,6 @@ export class ActividadesController {
     return this.actividadesService.guardarInforme(id, dto, usuario);
   }
 
-  @Get(':id/informe/pdf')
-  @SoloPersonal()
-  @ApiOperation({
-    summary: 'Descargar el informe de cierre en PDF',
-    description: 'Con los logos de la universidad. Se puede descargar antes o después de cerrar el informe.',
-  })
-  async descargarPdf(@Param('id', ParseIntPipe) id: number, @Res() res: Response) {
-    this.enviarPdf(res, await this.actividadesService.generarPdf(id));
-  }
-
-  @Post(':id/informe/cerrar')
-  @SoloPersonal()
-  @ApiOperation({
-    summary: 'Cerrar el informe y descargar su PDF',
-    description:
-      'Congela la asistencia, bloquea la edición del informe y sus anexos y guarda el PDF como anexo del informe.',
-  })
-  async cerrarInforme(@Param('id', ParseIntPipe) id: number, @Res() res: Response) {
-    this.enviarPdf(res, await this.actividadesService.cerrarInforme(id));
-  }
-
-  @Post(':id/informe/reabrir')
-  @Roles(RolCuenta.ADMINISTRADOR)
-  @ApiOperation({ summary: 'Reabrir un informe cerrado (solo Jefatura de Carrera)' })
-  reabrirInforme(@Param('id', ParseIntPipe) id: number) {
-    return this.actividadesService.reabrirInforme(id);
-  }
-
   @Post(':id/informe/archivos')
   @SoloPersonal()
   @UseInterceptors(FileInterceptor('archivo', { limits: { fileSize: 10 * 1024 * 1024 } }))
@@ -283,11 +255,5 @@ export class ActividadesController {
     @Body() dto: SubirArchivoInformeDto,
   ) {
     return this.actividadesService.subirArchivo(id, archivo, dto);
-  }
-
-  private enviarPdf(res: Response, pdf: { contenido: Buffer; nombre: string }) {
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${pdf.nombre}"`);
-    res.send(pdf.contenido);
   }
 }

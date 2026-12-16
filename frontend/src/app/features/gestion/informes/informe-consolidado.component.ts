@@ -4,7 +4,6 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 
 import { API_URL, mensajeError } from '../../../core/api';
-import { descargarBlob, errorBlobAJson, nombreArchivo } from '../../../core/descargas';
 import { EncuestaResumen, etiquetaTipo, fechaHora } from '../actividades/actividades.model';
 
 interface FilaAsistencia {
@@ -42,8 +41,6 @@ interface DetalleActividad {
   sesiones: SesionInforme[];
   encuestas: EncuestaResumen[];
   informe_cierre: {
-    id_informe: number;
-    fecha_cierre: string | null;
     objetivo: string;
     flujo: string;
     resultados: string | null;
@@ -83,8 +80,8 @@ interface ResultadoEncuesta {
   template: `
     <div class="no-imprimir barra-acciones">
       <p class="volver"><a routerLink="..">← Volver a la actividad</a></p>
-      <button type="button" class="btn btn--primary" (click)="descargarPdf()" [disabled]="!a() || descargando()">
-        {{ descargando() ? 'Generando PDF…' : 'Descargar PDF' }}
+      <button type="button" class="btn btn--primary" (click)="imprimir()" [disabled]="!a()">
+        Imprimir / guardar PDF
       </button>
     </div>
 
@@ -105,10 +102,7 @@ interface ResultadoEncuesta {
           </div>
           <h1 class="informe__titulo">Informe de cierre de actividad</h1>
           <p class="informe__actividad">{{ a.nombre }}</p>
-          <p class="informe__fecha">
-            Informe N.º {{ numero() }}<br />
-            Arica, {{ fechaLarga(a.informe_cierre?.fecha_cierre) }}
-          </p>
+          <p class="texto-suave informe__generado">Generado el {{ generado }}</p>
         </header>
 
         <section>
@@ -141,7 +135,11 @@ interface ResultadoEncuesta {
 
         <section>
           <h2 class="card__title">4. Asistencia</h2>
-          <p class="texto">Inscritos: {{ inscritos() }}. Asistentes: {{ totalAsistentes() }}. Porcentaje de asistencia: {{ porcentaje() }} %.</p>
+          <div class="metricas">
+            <div class="metrica"><p class="metrica__label">Inscritos</p><p class="metrica__valor">{{ inscritos() }}</p></div>
+            <div class="metrica"><p class="metrica__label">Asistieron</p><p class="metrica__valor">{{ totalAsistentes() }}</p></div>
+            <div class="metrica"><p class="metrica__label">% de asistencia</p><p class="metrica__valor">{{ porcentaje() }}%</p></div>
+          </div>
           <table class="tabla">
             <thead><tr><th>#</th><th>RUT</th><th>Nombre</th><th>Egreso</th></tr></thead>
             <tbody>
@@ -255,19 +253,17 @@ interface ResultadoEncuesta {
       .informe section { margin-top: 22px; }
       .informe section > .card__title { margin-bottom: 10px; }
       .encuesta__titulo { margin-top: 8px !important; }
-      .informe { max-width: 900px; margin: 0 auto; padding: 32px 40px; }
+      .informe__cabecera { border-bottom: 2px solid var(--p-border); padding-bottom: 12px; }
       .informe__logos { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--p-ink); }
       .informe__escudo { height: 64px; width: auto; }
       .informe__institucion { flex: 1; text-align: center; font-size: 0.8rem; color: var(--p-ink); }
       .informe__institucion p { margin: 0; }
       .informe__universidad { font-weight: 700; font-size: 0.95rem; text-transform: uppercase; }
       .informe__icci { height: 42px; width: auto; background: #fff; }
-      .informe__titulo { margin: 22px 0 2px; text-align: center; font-size: 1.1rem; font-weight: 700; text-transform: uppercase; color: var(--p-ink); }
+      .informe__titulo { margin: 18px 0 2px; text-align: center; font-size: 1.1rem; font-weight: 700; text-transform: uppercase; color: var(--p-ink); }
       .informe__actividad { margin: 0; text-align: center; color: var(--p-ink); }
-      .informe__fecha { margin: 16px 0 0; text-align: right; font-size: 0.8rem; color: var(--p-ink); }
-      .informe section > .card__title { text-transform: uppercase; font-size: 0.85rem; }
+      .informe__generado { margin: 10px 0 0; text-align: right; font-size: 0.8rem; }
       @media (max-width: 640px) {
-        .informe { padding: 20px 16px; }
         .informe__logos { flex-wrap: wrap; }
         .informe__icci { height: 36px; }
       }
@@ -293,11 +289,11 @@ export class InformeConsolidadoComponent {
 
   readonly etiquetaTipo = etiquetaTipo;
   readonly fechaHora = fechaHora;
+  readonly generado = new Date().toLocaleString('es-CL', { dateStyle: 'long', timeStyle: 'short' });
 
   readonly a = signal<DetalleActividad | null>(null);
   readonly resultados = signal<ResultadoEncuesta[]>([]);
   readonly error = signal<string | null>(null);
-  readonly descargando = signal(false);
 
   readonly asistentes = computed(() => {
     const actividad = this.a();
@@ -359,30 +355,7 @@ export class InformeConsolidadoComponent {
       .join(', ');
   }
 
-  numero(): string {
-    const a = this.a();
-    if (!a) return '';
-    const id = a.informe_cierre?.id_informe;
-    return id ? `IC-${new Date(a.fecha_inicio).getFullYear()}-${String(id).padStart(3, '0')}` : '(sin guardar)';
-  }
-
-  fechaLarga(iso: string | null | undefined): string {
-    return (iso ? new Date(iso) : new Date()).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
-  }
-
-  descargarPdf(): void {
-    const a = this.a();
-    if (!a) return;
-    this.descargando.set(true);
-    errorBlobAJson(this.http.get(`${API_URL}/actividades/${a.id_actividad}/informe/pdf`, { responseType: 'blob' })).subscribe({
-      next: (pdf) => {
-        this.descargando.set(false);
-        descargarBlob(pdf, `informe-cierre-${nombreArchivo(a.nombre)}.pdf`);
-      },
-      error: (err) => {
-        this.descargando.set(false);
-        this.error.set(mensajeError(err, 'No fue posible generar el PDF.'));
-      },
-    });
+  imprimir(): void {
+    window.print();
   }
 }
