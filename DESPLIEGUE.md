@@ -21,7 +21,7 @@ Valores que hay que completar (todos los que dicen `CAMBIAR_...`):
 | `DATABASE_URL` | `mysql://egresados:<MYSQL_PASSWORD>@db:3306/sistema_egresados` (misma contraseña de `MYSQL_PASSWORD`, el host es `db`) |
 | `JWT_SECRET` | Texto aleatorio de 32+ caracteres, por ejemplo el resultado de `openssl rand -hex 48` |
 | `URL_FRONTEND` y `CORS_ORIGEN` | Dirección pública de la página, por ejemplo `https://egresados.dominio.cl` |
-| `ADMIN_CORREO`, `ADMIN_CONTRASENA` | Los entrega el equipo del proyecto |
+| `ADMIN_CORREO`, `ADMIN_CONTRASENA` | El correo del Administrador es `admin@icci.cl` por defecto. La contraseña la define el equipo del proyecto o el administrador del servidor (12 caracteres o más); el seed no acepta el valor `CAMBIAR_...` |
 
 Las variables `SMTP_*` (correo) pueden quedar vacías: el sistema funciona igual.
 La API no arranca si queda algún `CAMBIAR_...`, y el log indica qué variable falta.

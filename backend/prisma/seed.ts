@@ -13,7 +13,7 @@ const CARRERAS = [
 async function main() {
   const correo = (process.env.ADMIN_CORREO ?? 'admin@icci.cl').toLowerCase();
   const contrasena = process.env.ADMIN_CONTRASENA ?? 'Admin1234';
-  if (ES_PRODUCCION && (contrasena === 'Admin1234' || contrasena.length < 12)) {
+  if (ES_PRODUCCION && (contrasena === 'Admin1234' || contrasena.includes('CAMBIAR') || contrasena.length < 12)) {
     throw new Error('En producción define ADMIN_CONTRASENA (12 caracteres o más, distinta de la de ejemplo)');
   }
 
