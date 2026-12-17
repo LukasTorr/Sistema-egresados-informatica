@@ -37,7 +37,7 @@ Las variables están separadas por entorno: `backend/.env` (desarrollo, plantill
 `backend/.env.production` (producción con `NODE_ENV=production`, plantilla `.env.production.example`).
 El frontend usa `src/environments/environment.ts` en desarrollo y `environment.prod.ts` al compilar.
 
-- Instalación paso a paso (Docker o manual), respaldos y actualización: [DESPLIEGUE.md](DESPLIEGUE.md)
+- Instalación con Docker paso a paso, respaldos y actualización: [DESPLIEGUE.md](DESPLIEGUE.md)
 - Funcionalidades, roles, arquitectura y API: [DOCUMENTACION.md](DOCUMENTACION.md)
 
 ## Cambios de la reunión con el cliente (18-11-2026)

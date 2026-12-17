@@ -65,7 +65,7 @@ Navegador ──HTTPS──► Nginx (frontend)
 - Contraseñas con hash **bcrypt**; sesión con **JWT** (duración `JWT_EXPIRES_IN`, por defecto 8 h).
 - Todas las rutas de la API requieren token salvo inicio de sesión y recuperación de contraseña. Cada ruta indica qué roles la pueden usar.
 - Validación de todos los datos de entrada (los campos no esperados se rechazan).
-- En producción la API se niega a arrancar con configuración insegura (ver DESPLIEGUE.md, sección 1).
+- En producción la API se niega a arrancar con configuración insegura (ver DESPLIEGUE.md, sección 2).
 - CORS restringido al dominio del sistema; Swagger desactivado por defecto.
 
 ## 4. Estructura del código
