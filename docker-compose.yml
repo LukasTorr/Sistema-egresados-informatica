@@ -1,0 +1,52 @@
+# Sistema de Seguimiento de Egresados ICCI
+# Levanta la base de datos (MySQL), la API (NestJS) y el frontend (Angular + Nginx).
+#
+#   1. Copiar backend/.env.production.example como backend/.env.production y completarlo.
+#   2. docker compose up -d --build
+#   3. Solo la primera vez: docker compose exec backend npm run prisma:seed
+#
+# Pasos completos en DESPLIEGUE.md
+
+name: sistema-egresados
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    env_file: ./backend/.env.production   # usa MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD, MYSQL_ROOT_PASSWORD
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - datos-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # Sin "ports": la base de datos solo es accesible dentro de la red de Docker.
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./backend/.env.production
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      CARPETA_ARCHIVOS: /app/uploads
+    volumes:
+      - archivos:/app/uploads             # PDF de informes, evidencias e imágenes de ofertas
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${PUERTO_WEB:-8080}:80"          # el proxy HTTPS del servidor apunta a este puerto
+    depends_on:
+      - backend
+
+volumes:
+  datos-mysql:
+  archivos:

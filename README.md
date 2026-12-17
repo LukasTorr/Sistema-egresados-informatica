@@ -25,10 +25,20 @@ Cuenta de administrador del seed: `admin@icci.cl` / `Admin1234`.
 
 ## Despliegue en producción
 
+Con Docker (MySQL + API + frontend con Nginx):
+
+```bash
+cp backend/.env.production.example backend/.env.production   # completar los valores
+docker compose up -d --build
+docker compose exec backend npm run prisma:seed               # solo la primera vez
+```
+
 Las variables están separadas por entorno: `backend/.env` (desarrollo, plantilla `.env.example`) y
 `backend/.env.production` (producción con `NODE_ENV=production`, plantilla `.env.production.example`).
 El frontend usa `src/environments/environment.ts` en desarrollo y `environment.prod.ts` al compilar.
-Los pasos completos están en [DESPLIEGUE.md](DESPLIEGUE.md).
+
+- Instalación paso a paso (Docker o manual), respaldos y actualización: [DESPLIEGUE.md](DESPLIEGUE.md)
+- Funcionalidades, roles, arquitectura y API: [DOCUMENTACION.md](DOCUMENTACION.md)
 
 ## Cambios de la reunión con el cliente (18-11-2026)
 
