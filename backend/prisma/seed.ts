@@ -5,7 +5,7 @@ import { cargarEntorno, ES_PRODUCCION } from '../src/config/entorno';
 cargarEntorno();
 const prisma = new PrismaClient();
 
-const ESPECIALIDADES = [
+const CARRERAS = [
   'Ingeniería Civil en Computación e Informática',
   'Ingeniería en Ciencia de Datos',
 ];
@@ -17,8 +17,8 @@ async function main() {
     throw new Error('En producción define ADMIN_CONTRASENA (12 caracteres o más, distinta de la de ejemplo)');
   }
 
-  for (const nombre of ESPECIALIDADES) {
-    await prisma.especialidad.upsert({ where: { nombre }, update: {}, create: { nombre } });
+  for (const nombre of CARRERAS) {
+    await prisma.carrera.upsert({ where: { nombre }, update: {}, create: { nombre } });
   }
 
   await prisma.cuenta.upsert({

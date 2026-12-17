@@ -170,14 +170,14 @@
       <div class="tabla-wrap">
         <table class="tabla">
           <thead>
-            <tr><th>Egresado</th><th>RUT</th><th>Egreso</th><th>Estado en esta sesión</th><th></th></tr>
+            <tr><th>Egresado</th><th>RUT</th><th>Titulación</th><th>Estado en esta sesión</th><th></th></tr>
           </thead>
           <tbody>
             @for (r of asistentesSesion(); track r.id_egresado) {
               <tr>
                 <td>{{ nombre(r.egresado) }}</td>
                 <td>{{ r.egresado.rut }}</td>
-                <td>{{ r.egresado.anio_egreso ?? '—' }}</td>
+                <td>{{ r.egresado.anio_titulacion ?? '—' }}</td>
                 <td>
                   @if (r.asistio) { <span class="estado">Asistió</span> }
                   @else { <span class="estado estado--pendiente">Sin asistencia</span> }

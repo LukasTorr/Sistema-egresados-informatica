@@ -20,84 +20,162 @@
   <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
     <section class="card">
       <h2 class="card__title">Datos personales</h2>
+      <p class="aviso-plazo">Para corregir tu RUT, fecha de nacimiento o datos académicos, contacta a Secretaría o Jefatura.</p>
       <div class="row row--2">
         <div class="field">
-          <label>Nombre</label>
-          <input type="text" [value]="e.nombres + ' ' + e.apellido_paterno" disabled />
+          <label for="nombres">Nombre(s) *</label>
+          <input id="nombres" type="text" formControlName="nombres" maxlength="100" required />
         </div>
         <div class="field">
-          <label for="apellido_materno">Apellido materno</label>
-          <input id="apellido_materno" type="text" formControlName="apellido_materno" />
+          <label for="apellido_paterno">Apellido paterno *</label>
+          <input id="apellido_paterno" type="text" formControlName="apellido_paterno" maxlength="60" required />
         </div>
       </div>
       <div class="row row--2">
         <div class="field">
+          <label for="apellido_materno">Apellido materno</label>
+          <input id="apellido_materno" type="text" formControlName="apellido_materno" maxlength="60" />
+        </div>
+        <div class="field">
           <label>RUT</label>
           <input type="text" [value]="e.rut" disabled />
         </div>
+      </div>
+      <div class="row row--2">
+        <div class="field">
+          <label for="sexo">Sexo</label>
+          <app-selector inputId="sexo" nombre="sexo" [control]="form.controls.sexo"
+            [opciones]="opcionesSexo" vacio="Sin informar" />
+        </div>
+        <div class="field">
+          <label>Fecha de nacimiento</label>
+          <input type="date" [value]="e.fecha_nacimiento?.slice(0, 10) ?? ''" disabled />
+        </div>
+      </div>
+      <div class="row row--2">
+        <div class="field">
+          <label for="pais_residencia">País de residencia</label>
+          <span class="localidad-ayuda">Selecciona un país de la lista.</span>
+          <div class="buscador">
+            <input id="pais_residencia" type="text" formControlName="pais_nombre"
+              placeholder="Escribe para buscar" autocomplete="off" role="combobox"
+              aria-autocomplete="list" aria-controls="opciones-pais"
+              [attr.aria-expanded]="menuUbicacion() === 'pais'"
+              [attr.aria-activedescendant]="menuUbicacion() === 'pais' && opcionActiva() >= 0 ? 'pais-opcion-' + opcionActiva() : null"
+              (focus)="abrirSugerencias('pais')" (input)="alCambiarPais(); abrirSugerencias('pais')"
+              (keydown)="navegarSugerencias($event, 'pais')" (blur)="cerrarSugerencias()" />
+            @if (menuUbicacion() === 'pais') {
+              <div id="opciones-pais" class="sugerencias" role="listbox" aria-label="Países">
+                @for (pais of opcionesVisibles('pais'); track pais; let i = $index) {
+                  <button type="button" class="sugerencia" role="option" [id]="'pais-opcion-' + i"
+                    [attr.aria-selected]="opcionActiva() === i" [class.sugerencia--activa]="opcionActiva() === i"
+                    (mousedown)="$event.preventDefault()" (click)="seleccionarUbicacion('pais', pais)">{{ pais }}</button>
+                } @empty {
+                  <p class="sugerencias__vacio">No se encontraron países.</p>
+                }
+              </div>
+            }
+          </div>
+        </div>
+        <div class="field">
+          <label for="region_residencia">Región / estado / provincia</label>
+          <span class="localidad-ayuda">Selecciona una división del país.</span>
+          <app-selector inputId="region_residencia" nombre="región" [control]="form.controls.region_residencia"
+            [opciones]="opcionesRegiones()" [vacio]="cargandoRegiones() ? 'Cargando regiones…' : 'Seleccionar'"
+            [buscar]="true" (seleccionCambio)="alCambiarRegion()" />
+        </div>
+      </div>
+      <div class="row row--2">
         <div class="field">
           <label for="ciudad_residencia">Ciudad de residencia</label>
-          <input id="ciudad_residencia" type="text" formControlName="ciudad_residencia" />
+          @if (!form.controls.localidad_otra.value) {
+            <span class="localidad-ayuda">¿Tu ciudad no aparece?
+              <button type="button" class="localidad-enlace" (click)="cambiarModoCiudad(true)">Ingresar otra localidad</button>
+            </span>
+            <div class="buscador">
+              <input id="ciudad_residencia" type="text" formControlName="ciudad_residencia"
+                placeholder="Escribe para buscar" autocomplete="off" role="combobox"
+                aria-autocomplete="list" aria-controls="opciones-ciudad"
+                [attr.aria-expanded]="menuUbicacion() === 'ciudad'"
+                [attr.aria-activedescendant]="menuUbicacion() === 'ciudad' && opcionActiva() >= 0 ? 'ciudad-opcion-' + opcionActiva() : null"
+                (focus)="abrirSugerencias('ciudad')" (input)="abrirSugerencias('ciudad')"
+                (keydown)="navegarSugerencias($event, 'ciudad')" (blur)="cerrarSugerencias()" />
+              @if (menuUbicacion() === 'ciudad') {
+                <div id="opciones-ciudad" class="sugerencias" role="listbox" aria-label="Ciudades" (scroll)="mostrarMas($event)">
+                  @if (cargandoCiudades()) {
+                    <p class="sugerencias__vacio">Cargando ciudades…</p>
+                  } @else if (!form.controls.pais_nombre.value || paisInvalido) {
+                    <p class="sugerencias__vacio">Selecciona un país primero.</p>
+                  } @else {
+                    @for (ciudad of opcionesVisibles('ciudad'); track ciudad; let i = $index) {
+                      <button type="button" class="sugerencia" role="option" [id]="'ciudad-opcion-' + i"
+                        [attr.aria-selected]="opcionActiva() === i" [class.sugerencia--activa]="opcionActiva() === i"
+                        (mousedown)="$event.preventDefault()" (click)="seleccionarUbicacion('ciudad', ciudad)">{{ ciudad }}</button>
+                    } @empty {
+                      <p class="sugerencias__vacio">No se encontraron ciudades.</p>
+                    }
+                  }
+                </div>
+              }
+            </div>
+          } @else {
+            <input id="ciudad_residencia" type="text" formControlName="ciudad_otra" maxlength="100"
+              placeholder="Escribe el nombre de tu localidad" />
+            <span class="localidad-ayuda">El personal revisará la localidad.
+              <button type="button" class="localidad-enlace" (click)="cambiarModoCiudad(false)">Elegir de la lista</button>
+            </span>
+          }
         </div>
       </div>
     </section>
 
     <section class="card">
-      <h2 class="card__title">Datos de egreso</h2>
-      @if (e.puede_editar_egreso) {
-        <p class="aviso-plazo">Puedes corregir estos datos hasta el {{ fechaLimite(e.edicion_egreso_hasta) }} (1 año desde tu registro).</p>
-        <div class="row row--3">
-          <div class="field">
-            <label for="id_especialidad">Especialidad</label>
-            <select id="id_especialidad" formControlName="id_especialidad">
-              <option value="">Sin especificar</option>
-              @for (esp of especialidades(); track esp.id_especialidad) {
-                <option [value]="esp.id_especialidad">{{ esp.nombre }}</option>
-              }
-            </select>
-          </div>
-          <div class="field">
-            <label for="anio_ingreso">Año de ingreso</label>
-            <select id="anio_ingreso" formControlName="anio_ingreso">
-              <option value="">—</option>
-              @for (a of anios; track a) { <option [value]="a">{{ a }}</option> }
-            </select>
-          </div>
-          <div class="field">
-            <label for="anio_egreso">Año de egreso</label>
-            <select id="anio_egreso" formControlName="anio_egreso">
-              <option value="">—</option>
-              @for (a of anios; track a) { <option [value]="a">{{ a }}</option> }
-            </select>
-          </div>
+      <h2 class="card__title">Datos académicos</h2>
+      <div class="row row--2">
+        <div class="field">
+          <label>Carrera</label>
+          <input type="text" [value]="e.carrera?.nombre ?? '—'" disabled />
         </div>
-      } @else {
-        <p class="aviso-plazo">El plazo de 1 año para modificar estos datos terminó el {{ fechaLimite(e.edicion_egreso_hasta) }}. Si hay un error, pide el cambio a la Secretaría.</p>
-        <div class="row row--2">
-          <div class="field">
-            <label>Especialidad</label>
-            <input type="text" [value]="e.especialidad?.nombre ?? '—'" disabled />
-          </div>
-          <div class="field">
-            <label>Años de ingreso y egreso</label>
-            <input type="text" [value]="(e.anio_ingreso ?? '—') + ' / ' + (e.anio_egreso ?? '—')" disabled />
-          </div>
+      </div>
+      <div class="row row--2">
+        <div class="field">
+          <label>Año de ingreso</label>
+          <input type="text" [value]="e.anio_ingreso ?? '—'" disabled />
         </div>
-      }
+        <div class="field">
+          <label>Año de titulación</label>
+          <input type="text" [value]="e.anio_titulacion ?? '—'" disabled />
+        </div>
+      </div>
+      <div class="row row--2">
+        <div class="field">
+          <label>Fecha de titulación</label>
+          <input type="date" [value]="e.fecha_titulacion?.slice(0, 10) ?? ''" disabled />
+        </div>
+      </div>
     </section>
 
     <section class="card">
       <h2 class="card__title">Contacto</h2>
       <div class="row row--2">
         <div class="field">
-          <label>Correo</label>
-          <input type="text" [value]="correoPrincipal" disabled />
+          <label for="correo">Correo</label>
+          <input id="correo" type="email" formControlName="correo" maxlength="150" autocomplete="email" />
+          <span class="localidad-ayuda">También se utiliza para iniciar sesión y recuperar tu contraseña.</span>
         </div>
         <div class="field">
           <label for="telefono">Teléfono</label>
           <input id="telefono" type="tel" formControlName="telefono" placeholder="+56912345678" />
         </div>
       </div>
+      @if (correoModificado) {
+        <div class="row row--2">
+          <div class="field">
+            <label for="contrasena_correo">Contraseña actual para cambiar el correo</label>
+            <input id="contrasena_correo" type="password" formControlName="contrasena_correo" autocomplete="current-password" />
+          </div>
+        </div>
+      }
     </section>
 
     <section class="card">
@@ -105,20 +183,13 @@
       <div class="row row--2">
         <div class="field">
           <label for="estado_laboral">Estado</label>
-          <select id="estado_laboral" formControlName="estado_laboral">
-            @for (s of estados; track s.valor) {
-              <option [value]="s.valor">{{ s.etiqueta }}</option>
-            }
-          </select>
+          <app-selector inputId="estado_laboral" nombre="estado laboral" [control]="form.controls.estado_laboral"
+            [opciones]="estados" vacio="Sin informar" />
         </div>
         <div class="field">
           <label for="rango_sueldo">Rango de sueldo</label>
-          <select id="rango_sueldo" formControlName="rango_sueldo">
-            <option value="">Seleccionar</option>
-            @for (r of rangos; track r.valor) {
-              <option [value]="r.valor">{{ r.etiqueta }}</option>
-            }
-          </select>
+          <app-selector inputId="rango_sueldo" nombre="rango de sueldo" [control]="form.controls.rango_sueldo"
+            [opciones]="rangos" />
         </div>
       </div>
       <div class="row row--2">

@@ -14,9 +14,10 @@ export const COLUMNAS_CSV = [
   'nombres',
   'apellido_paterno',
   'apellido_materno',
-  'especialidad',
+  'carrera',
   'anio_ingreso',
-  'anio_egreso',
+  'anio_titulacion',
+  'pais_residencia',
   'ciudad_residencia',
   'correo',
   'telefono',
@@ -28,7 +29,7 @@ export const COLUMNAS_CSV = [
 
 const COLUMNAS_OBLIGATORIAS = ['rut', 'nombres', 'apellido_paterno', 'estado_laboral'];
 
-type FilaCsv = Partial<Record<(typeof COLUMNAS_CSV)[number], string>>;
+type FilaCsv = Partial<Record<(typeof COLUMNAS_CSV)[number] | 'anio_egreso' | 'especialidad', string>>;
 
 @Injectable()
 export class CargaMasivaService {
@@ -46,6 +47,7 @@ export class CargaMasivaService {
       'Ingeniería Civil en Computación e Informática',
       '2018',
       '2024',
+      'CL',
       'Concepción',
       'juan.perez@gmail.com',
       '+56912345678',
@@ -55,6 +57,54 @@ export class CargaMasivaService {
       'ENTRE_1M_1_5M',
     ];
     return '﻿' + [COLUMNAS_CSV.join(';'), ejemplo.join(';')].join('\r\n') + '\r\n';
+  }
+
+  async exportar(): Promise<string> {
+    const { columnas, filas } = await this.datosExportacion();
+    const celda = (valor: string | number | boolean | null): string => {
+      let texto = valor == null ? '' : String(valor);
+      if (/^[\s]*[=+\-@]/.test(texto) || /^[\t\r\n]/.test(texto)) texto = `'${texto}`;
+      return `"${texto.replace(/"/g, '""')}"`;
+    };
+    return '\uFEFF' + [columnas.map(celda).join(';'), ...filas.map((fila) => fila.map(celda).join(';'))].join('\r\n') + '\r\n';
+  }
+
+  async datosExportacion(): Promise<{ columnas: string[]; filas: (string | number | boolean | null)[][] }> {
+    const egresados = await this.prisma.egresado.findMany({
+      orderBy: { id_egresado: 'asc' },
+      select: {
+        rut: true, nombres: true, apellido_paterno: true, apellido_materno: true, nombre_completo_original: true,
+        sexo: true, fecha_nacimiento: true, pais_residencia: true, region_residencia: true, ciudad_residencia: true,
+        localidad_pendiente_revision: true, anio_ingreso: true, anio_egreso: true, anio_titulacion: true,
+        fecha_titulacion: true, estado_perfil: true, fecha_creacion: true, fecha_actualizacion: true,
+        carrera: { select: { nombre: true } },
+        correos: { where: { es_principal: true }, select: { correo: true } },
+        telefonos: { orderBy: [{ es_principal: 'desc' }, { id_telefono: 'asc' }], select: { telefono: true } },
+        situaciones: { where: { es_actual: true }, orderBy: { id_situacion: 'desc' }, take: 1,
+          select: { estado_laboral: true, empresa: true, cargo: true, rango_sueldo: true } },
+      },
+    });
+    const columnas = [
+      'rut', 'nombres', 'apellido_paterno', 'apellido_materno', 'nombre_completo_original',
+      'sexo', 'fecha_nacimiento', 'carrera', 'anio_ingreso', 'anio_egreso', 'anio_titulacion',
+      'fecha_titulacion', 'pais_residencia', 'region_residencia', 'ciudad_residencia',
+      'localidad_pendiente_revision', 'correo', 'telefonos', 'estado_laboral', 'empresa', 'cargo',
+      'rango_sueldo', 'estado_perfil', 'fecha_creacion', 'fecha_actualizacion',
+    ];
+    const fecha = (valor: Date | null) => valor ? valor.toISOString().slice(0, 10) : '';
+    const filas = egresados.map((e) => {
+      const actual = e.situaciones[0];
+      return [
+        e.rut, e.nombres, e.apellido_paterno, e.apellido_materno, e.nombre_completo_original,
+        e.sexo, fecha(e.fecha_nacimiento), e.carrera?.nombre, e.anio_ingreso, e.anio_egreso,
+        e.anio_titulacion, fecha(e.fecha_titulacion), e.pais_residencia, e.region_residencia,
+        e.ciudad_residencia, e.localidad_pendiente_revision, e.correos[0]?.correo,
+        e.telefonos.map((telefono) => telefono.telefono).join(' | '), actual?.estado_laboral,
+        actual?.empresa, actual?.cargo, actual?.rango_sueldo, e.estado_perfil,
+        e.fecha_creacion.toISOString(), e.fecha_actualizacion.toISOString(),
+      ].map((valor) => valor ?? null);
+    });
+    return { columnas, filas };
   }
 
   async procesar(
@@ -68,9 +118,9 @@ export class CargaMasivaService {
     }
 
     const filas = this.leerCsv(archivo.buffer);
-    const especialidades = await this.prisma.especialidad.findMany();
-    const especialidadPorNombre = new Map(
-      especialidades.map((e) => [this.normalizarTexto(e.nombre), e.id_especialidad]),
+    const carreras = await this.prisma.carrera.findMany();
+    const carreraPorNombre = new Map(
+      carreras.map((e) => [this.normalizarTexto(e.nombre), e.id_carrera]),
     );
 
     const errores: ErrorFilaDto[] = [];
@@ -86,7 +136,7 @@ export class CargaMasivaService {
       const rut = fila.rut ? normalizarRut(fila.rut) : null;
       const erroresFila: string[] = [];
 
-      const { dto, errores: erroresMapeo } = this.filaADto(fila, especialidadPorNombre);
+      const { dto, errores: erroresMapeo } = this.filaADto(fila, carreraPorNombre);
       erroresFila.push(...erroresMapeo);
       const instancia = plainToInstance(CrearEgresadoDto, dto);
       erroresFila.push(...this.aplanarErrores(await validate(instancia)));
@@ -181,7 +231,7 @@ export class CargaMasivaService {
     return filas;
   }
 
-  private filaADto(fila: FilaCsv, especialidades: Map<string, number>) {
+  private filaADto(fila: FilaCsv, carreras: Map<string, number>) {
     const errores: string[] = [];
     const valor = (campo: keyof FilaCsv) => fila[campo]?.trim() || undefined;
     const numero = (campo: keyof FilaCsv) => {
@@ -194,14 +244,14 @@ export class CargaMasivaService {
       return Number(v);
     };
 
-    let id_especialidad: number | undefined;
-    const especialidad = valor('especialidad');
-    if (especialidad) {
-      id_especialidad = /^\d+$/.test(especialidad)
-        ? Number(especialidad)
-        : especialidades.get(this.normalizarTexto(especialidad));
-      if (id_especialidad === undefined) {
-        errores.push(`La especialidad "${especialidad}" no existe`);
+    let id_carrera: number | undefined;
+    const carrera = valor('carrera') ?? valor('especialidad');
+    if (carrera) {
+      id_carrera = /^\d+$/.test(carrera)
+        ? Number(carrera)
+        : carreras.get(this.normalizarTexto(carrera));
+      if (id_carrera === undefined) {
+        errores.push(`La carrera "${carrera}" no existe`);
       }
     }
 
@@ -212,9 +262,11 @@ export class CargaMasivaService {
       nombres: valor('nombres'),
       apellido_paterno: valor('apellido_paterno'),
       apellido_materno: valor('apellido_materno'),
-      id_especialidad,
+      id_carrera,
       anio_ingreso: numero('anio_ingreso'),
+      anio_titulacion: numero('anio_titulacion'),
       anio_egreso: numero('anio_egreso'),
+      pais_residencia: valor('pais_residencia'),
       ciudad_residencia: valor('ciudad_residencia'),
       correos: correo ? [{ correo, es_principal: true }] : [],
       telefonos: telefono ? [{ telefono, es_principal: true }] : [],

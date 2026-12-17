@@ -29,21 +29,21 @@
 
       <div class="row row--3">
         <div class="field">
-          <label for="id_especialidad">Especialidad</label>
-          <select id="id_especialidad" formControlName="id_especialidad">
+          <label for="id_carrera">Carrera</label>
+          <select id="id_carrera" formControlName="id_carrera">
             <option value="">Todas</option>
-            @for (e of especialidades(); track e.id_especialidad) {
-              <option [value]="e.id_especialidad">{{ e.nombre }}</option>
+            @for (e of carreras(); track e.id_carrera) {
+              <option [value]="e.id_carrera">{{ e.nombre }}</option>
             }
           </select>
         </div>
         <div class="field" [class.field--error]="form.errors?.['rangoInvalido']">
-          <label for="anio_egreso_desde">Egresados desde el año</label>
-          <input id="anio_egreso_desde" type="number" min="1950" formControlName="anio_egreso_desde" placeholder="Sin límite" />
+          <label for="anio_titulacion_desde">Año de titulación desde</label>
+          <input id="anio_titulacion_desde" type="number" min="1950" formControlName="anio_titulacion_desde" placeholder="Sin límite" />
         </div>
         <div class="field" [class.field--error]="form.errors?.['rangoInvalido']">
-          <label for="anio_egreso_hasta">Hasta el año</label>
-          <input id="anio_egreso_hasta" type="number" min="1950" formControlName="anio_egreso_hasta" placeholder="Sin límite" />
+          <label for="anio_titulacion_hasta">Hasta el año</label>
+          <input id="anio_titulacion_hasta" type="number" min="1950" formControlName="anio_titulacion_hasta" placeholder="Sin límite" />
         </div>
       </div>
       @if (form.errors?.['rangoInvalido']) {

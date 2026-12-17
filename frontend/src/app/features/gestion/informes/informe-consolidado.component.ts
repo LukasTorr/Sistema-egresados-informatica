@@ -10,7 +10,7 @@ interface FilaAsistencia {
   id_asistencia: number;
   id_egresado: number;
   asistio: boolean;
-  egresado: { rut: string; nombres: string; apellido_paterno: string; apellido_materno: string | null; anio_egreso: number | null };
+  egresado: { rut: string; nombres: string; apellido_paterno: string; apellido_materno: string | null; anio_titulacion: number | null };
 }
 
 interface FilaInscripcion {
@@ -141,14 +141,14 @@ interface ResultadoEncuesta {
             <div class="metrica"><p class="metrica__label">% de asistencia</p><p class="metrica__valor">{{ porcentaje() }}%</p></div>
           </div>
           <table class="tabla">
-            <thead><tr><th>#</th><th>RUT</th><th>Nombre</th><th>Egreso</th></tr></thead>
+            <thead><tr><th>#</th><th>RUT</th><th>Nombre</th><th>Titulación</th></tr></thead>
             <tbody>
               @for (r of asistentes(); track r.id_egresado; let i = $index) {
                 <tr>
                   <td>{{ i + 1 }}</td>
                   <td>{{ r.egresado.rut }}</td>
                   <td>{{ nombre(r) }}</td>
-                  <td>{{ r.egresado.anio_egreso ?? '—' }}</td>
+                  <td>{{ r.egresado.anio_titulacion ?? '—' }}</td>
                 </tr>
               } @empty {
                 <tr><td colspan="4" class="tabla__vacia">No hay asistentes registrados.</td></tr>

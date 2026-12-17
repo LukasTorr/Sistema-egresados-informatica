@@ -63,7 +63,7 @@ const SELECT_EGRESADO = {
   nombres: true,
   apellido_paterno: true,
   apellido_materno: true,
-  anio_egreso: true,
+  anio_titulacion: true,
 } as const;
 
 @Injectable()

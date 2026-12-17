@@ -10,9 +10,10 @@ import { RUTA_ENTORNO, validarEntorno } from './config/entorno';
 import { CorreoModule } from './correo/correo.module';
 import { EgresadosModule } from './egresados/egresados.module';
 import { EncuestasModule } from './encuestas/encuestas.module';
-import { EspecialidadesModule } from './especialidades/especialidades.module';
+import { CarrerasModule } from './especialidades/especialidades.module';
 import { OfertasModule } from './ofertas/ofertas.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { UbicacionesModule } from './ubicaciones/ubicaciones.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
 
 @Module({
@@ -22,7 +23,8 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     PrismaModule,
     AuthModule,
     UsuariosModule,
-    EspecialidadesModule,
+    CarrerasModule,
+    UbicacionesModule,
     EgresadosModule,
     CorreoModule,
     ComunicacionesModule,

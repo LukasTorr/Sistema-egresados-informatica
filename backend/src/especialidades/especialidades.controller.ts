@@ -2,35 +2,35 @@ import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RolCuenta } from '@prisma/client';
 import { Roles } from '../common/decorators/roles.decorator';
-import { EspecialidadDto } from './dto/especialidad.dto';
-import { EspecialidadesService } from './especialidades.service';
+import { CarreraDto } from './dto/especialidad.dto';
+import { CarrerasService } from './especialidades.service';
 
-@ApiTags('Especialidades')
+@ApiTags('Carreras')
 @ApiBearerAuth()
-@Controller('especialidades')
-export class EspecialidadesController {
-  constructor(private readonly especialidadesService: EspecialidadesService) {}
+@Controller('carreras')
+export class CarrerasController {
+  constructor(private readonly carrerasService: CarrerasService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Listar especialidades (cualquier usuario con sesión)' })
+  @ApiOperation({ summary: 'Listar carreras (cualquier usuario con sesión)' })
   listar() {
-    return this.especialidadesService.listar();
+    return this.carrerasService.listar();
   }
 
   @Post()
   @Roles(RolCuenta.ADMINISTRADOR)
-  @ApiOperation({ summary: 'Crear especialidad (solo ADMINISTRADOR)' })
-  crear(@Body() dto: EspecialidadDto) {
-    return this.especialidadesService.crear(dto);
+  @ApiOperation({ summary: 'Crear carrera (solo ADMINISTRADOR)' })
+  crear(@Body() dto: CarreraDto) {
+    return this.carrerasService.crear(dto);
   }
 
-  @Patch(':id_especialidad')
+  @Patch(':id_carrera')
   @Roles(RolCuenta.ADMINISTRADOR)
-  @ApiOperation({ summary: 'Renombrar especialidad (solo ADMINISTRADOR)' })
+  @ApiOperation({ summary: 'Renombrar carrera (solo ADMINISTRADOR)' })
   actualizar(
-    @Param('id_especialidad', ParseIntPipe) id_especialidad: number,
-    @Body() dto: EspecialidadDto,
+    @Param('id_carrera', ParseIntPipe) id_carrera: number,
+    @Body() dto: CarreraDto,
   ) {
-    return this.especialidadesService.actualizar(id_especialidad, dto);
+    return this.carrerasService.actualizar(id_carrera, dto);
   }
 }

@@ -19,16 +19,20 @@
     <section class="card">
       <h2 class="card__title">Datos personales</h2>
 
-      <div class="row row--2">
+      <div class="row row--3">
         <div class="field" [class.field--error]="invalido('nombres')">
           <label for="nombres">Nombres *</label>
           <input id="nombres" type="text" formControlName="nombres" placeholder="Ej: Camila Andrea" />
           @if (invalido('nombres')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
         </div>
-        <div class="field" [class.field--error]="invalido('apellidos')">
-          <label for="apellidos">Apellidos *</label>
-          <input id="apellidos" type="text" formControlName="apellidos" placeholder="Ej: Rojas Huanca" />
-          @if (invalido('apellidos')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
+        <div class="field" [class.field--error]="invalido('apellidoPaterno')">
+          <label for="apellidoPaterno">Apellido paterno *</label>
+          <input id="apellidoPaterno" type="text" formControlName="apellidoPaterno" placeholder="Ej: Rojas" />
+          @if (invalido('apellidoPaterno')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
+        </div>
+        <div class="field">
+          <label for="apellidoMaterno">Apellido materno</label>
+          <input id="apellidoMaterno" type="text" formControlName="apellidoMaterno" placeholder="Ej: Huanca" />
         </div>
       </div>
 
@@ -47,13 +51,8 @@
           <input id="fechaNacimiento" type="date" formControlName="fechaNacimiento" />
         </div>
         <div class="field">
-          <label for="genero">Género</label>
-          <select id="genero" formControlName="genero">
-            <option value="">Seleccionar</option>
-            @for (g of generos; track g) {
-              <option [value]="g">{{ g }}</option>
-            }
-          </select>
+          <label for="sexo">Sexo</label>
+          <app-selector inputId="sexo" nombre="sexo" [control]="form.controls.sexo" [opciones]="opcionesSexo" />
         </div>
       </div>
     </section>
@@ -81,20 +80,23 @@
 
       <div class="row row--2">
         <div class="field">
-          <label for="region">Ciudad / región</label>
-          <select id="region" formControlName="region">
-            <option value="">Seleccionar</option>
-            @for (r of regiones; track r) {
-              <option [value]="r">{{ r }}</option>
-            }
-          </select>
+          <label for="pais-residencia">País de residencia</label>
+          <app-selector inputId="pais-residencia" nombre="país" [control]="form.controls.pais_residencia"
+            [opciones]="opcionesPaises()" [buscar]="true" (seleccionCambio)="cambiarPais()" />
         </div>
         <div class="field">
-          <label for="linkedin">LinkedIn (opcional)</label>
-          <input id="linkedin" type="text" formControlName="linkedin" placeholder="linkedin.com/in/..." />
+          <label for="region-residencia">Región / estado / provincia</label>
+          <app-selector inputId="region-residencia" nombre="región" [control]="form.controls.region_residencia"
+            [opciones]="opcionesRegiones()" vacio="Sin informar / no aparece" [buscar]="true" (seleccionCambio)="cambiarRegion()" />
         </div>
       </div>
-
+      <div class="row row--2">
+        <div class="field">
+          <app-selector-ciudad inputId="ciudad-residencia" [ciudad]="form.controls.ciudad_residencia"
+            [otra]="form.controls.localidad_otra" [ciudades]="ciudades()" [cargando]="cargandoCiudades()"
+            [paisSeleccionado]="!!form.controls.pais_residencia.value" />
+        </div>
+      </div>
       <p class="field__hint">Al guardar se crea su cuenta (usuario: RUT o correo) y le enviamos por correo una contraseña temporal que deberá cambiar al ingresar.</p>
     </section>
 
@@ -105,39 +107,21 @@
       <div class="row row--4">
         <div class="field" [class.field--error]="invalido('anioIngreso')">
           <label for="anioIngreso">Año de ingreso *</label>
-          <select id="anioIngreso" formControlName="anioIngreso">
-            <option value="">Seleccionar</option>
-            @for (a of anios; track a) {
-              <option [value]="a">{{ a }}</option>
-            }
-          </select>
+          <app-selector inputId="anioIngreso" nombre="año de ingreso" [control]="form.controls.anioIngreso"
+            [opciones]="opcionesAnios" [invalido]="invalido('anioIngreso')" />
         </div>
-        <div class="field" [class.field--error]="invalido('anioEgreso')">
-          <label for="anioEgreso">Año de egreso *</label>
-          <select id="anioEgreso" formControlName="anioEgreso">
-            <option value="">Seleccionar</option>
-            @for (a of anios; track a) {
-              <option [value]="a">{{ a }}</option>
-            }
-          </select>
+        <div class="field" [class.field--error]="invalido('anioTitulacion')">
+          <label for="anioTitulacion">Año de titulación *</label>
+          <app-selector inputId="anioTitulacion" nombre="año de titulación" [control]="form.controls.anioTitulacion"
+            [opciones]="opcionesAnios" [invalido]="invalido('anioTitulacion')" />
         </div>
         <div class="field">
-          <label for="anioTitulacion">Año de titulación</label>
-          <select id="anioTitulacion" formControlName="anioTitulacion">
-            <option value="">Seleccionar</option>
-            @for (a of anios; track a) {
-              <option [value]="a">{{ a }}</option>
-            }
-          </select>
+          <label for="fechaTitulacion">Fecha de titulación</label>
+          <input id="fechaTitulacion" type="date" formControlName="fechaTitulacion" />
         </div>
         <div class="field">
-          <label for="area">Área / especialidad</label>
-          <select id="area" formControlName="area">
-            <option value="">Seleccionar</option>
-            @for (e of especialidades(); track e.id_especialidad) {
-              <option [value]="e.id_especialidad">{{ e.nombre }}</option>
-            }
-          </select>
+          <label for="area">Carrera</label>
+          <app-selector inputId="area" nombre="carrera" [control]="form.controls.area" [opciones]="opcionesCarreras()" />
         </div>
       </div>
     </section>

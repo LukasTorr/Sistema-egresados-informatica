@@ -31,28 +31,28 @@ export class CrearComunicacionDto {
   @IsEnum(CanalComunicacion)
   canal?: CanalComunicacion;
 
-  @ApiPropertyOptional({ example: 1, description: 'Solo para egresados de esta especialidad (vacío o 0 = todas)' })
+  @ApiPropertyOptional({ example: 1, description: 'Solo para egresados de esta carrera (vacío o 0 = todas)' })
   @Transform(sinFiltro)
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  id_especialidad?: number;
+  id_carrera?: number;
 
-  @ApiPropertyOptional({ example: 2018, description: 'Desde este año de egreso, inclusive (vacío = sin límite)' })
+  @ApiPropertyOptional({ example: 2018, description: 'Desde este año de titulación, inclusive (vacío = sin límite)' })
   @Transform(sinFiltro)
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1950)
-  anio_egreso_desde?: number;
+  anio_titulacion_desde?: number;
 
-  @ApiPropertyOptional({ example: 2024, description: 'Hasta este año de egreso, inclusive (vacío = sin límite)' })
+  @ApiPropertyOptional({ example: 2024, description: 'Hasta este año de titulación, inclusive (vacío = sin límite)' })
   @Transform(sinFiltro)
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1950)
-  anio_egreso_hasta?: number;
+  anio_titulacion_hasta?: number;
 
   @ApiPropertyOptional({ enum: TipoDestinoNotificacion, default: TipoDestinoNotificacion.GENERAL })
   @IsOptional()

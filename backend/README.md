@@ -13,6 +13,11 @@ Cubre las historias del Sprint 1:
 
 La lista completa, con ejemplos y el botón para probar cada endpoint, está en Swagger: **http://localhost:3000/docs**
 
+Las divisiones administrativas se sirven localmente desde el archivo de [GeoNames](https://www.geonames.org/)
+[admin1CodesASCII.txt](https://download.geonames.org/export/dump/admin1CodesASCII.txt)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); los nombres de las regiones de Chile se adaptaron al español.
+El catálogo puede no incluir todas las localidades o divisiones. Los registros anteriores conservan la región sin informar.
+
 ---
 
 ## ¿Qué es Prisma?
@@ -39,7 +44,7 @@ repositorio para que el resto del equipo la aplique con el mismo comando.
 ## Requisitos
 
 - **Node.js 20 o superior** (`node -v`)
-- **MySQL 8** corriendo (MySQL Server, XAMPP, Laragon o Docker sirven)
+- **MySQL 8.0.16 o superior**, o MariaDB compatible con restricciones `CHECK`, corriendo (MySQL Server, XAMPP, Laragon o Docker sirven)
 
 ## Puesta en marcha (paso a paso)
 
@@ -80,7 +85,7 @@ También ejecuta el *seed* (datos iniciales). Si no lo hizo, córrelo a mano:
 ```bash
 npm run prisma:seed
 ```
-El seed crea las especialidades y la cuenta administradora definida en `.env`
+El seed crea las carreras y la cuenta administradora definida en `.env`
 (`admin@icci.cl` / `Admin1234` por defecto).
 
 > El usuario de MySQL necesita permiso para crear bases de datos, porque `migrate dev` usa una
@@ -119,6 +124,15 @@ npm run start:dev
 
 Todas las rutas exigen token salvo `POST /api/auth/login`. Credenciales incorrectas → `401`; rol sin permiso → `403`.
 
+El egresado modifica su correo único de contacto y acceso con `PATCH /api/egresados/me/correo`,
+indicando el correo nuevo y su contraseña actual. El cambio invalida los códigos de recuperación
+pendientes; la contraseña no comprueba que el buzón nuevo exista. El correo se usa para iniciar
+sesión y recuperar la cuenta. Las rutas administrativas de correos no admiten múltiples direcciones.
+
+La migración `20261217030000_correo_unico` conserva el correo principal (o el más antiguo si
+no hay principal), elimina los adicionales y sincroniza el acceso. Si existen conflictos entre
+cuentas, se detiene antes de eliminar datos. Respalda la base y avisa a los usuarios antes de aplicarla.
+
 Para que un egresado pueda iniciar sesión, al registrarlo (HU-01) se envía `contrasena_inicial`;
 se crea su cuenta con su correo principal.
 
@@ -126,20 +140,30 @@ se crea su cuenta con su correo principal.
 
 ## Carga masiva (HU-03)
 
-1. Descarga la plantilla: `GET /api/egresados/carga-masiva/plantilla` (se abre en Excel).
-2. Llénala. Columnas:
+El endpoint `GET /api/egresados/carga-masiva/plantilla` conserva el formato general de carga. Sus columnas son:
 
-   `rut; nombres; apellido_paterno; apellido_materno; especialidad; anio_ingreso; anio_egreso; ciudad_residencia; correo; telefono; estado_laboral; empresa; cargo; rango_sueldo`
+   `rut; nombres; apellido_paterno; apellido_materno; carrera; anio_ingreso; anio_titulacion; pais_residencia; ciudad_residencia; correo; telefono; estado_laboral; empresa; cargo; rango_sueldo`
 
    - Obligatorias: `rut`, `nombres`, `apellido_paterno`, `estado_laboral` y al menos `correo` o `telefono`.
-   - `especialidad`: el nombre (sin importar tildes/mayúsculas) o su id.
+   - `carrera`: el nombre (sin importar tildes/mayúsculas) o su id. También se acepta la columna antigua `especialidad`.
+   - `pais_residencia`: código ISO de dos letras; es obligatorio si se informa una ciudad. Las ciudades se validan con el catálogo local.
+   - `anio_egreso`, si se encuentra en un archivo antiguo, se conserva como dato histórico independiente de `anio_titulacion`.
    - `estado_laboral`: `EMPLEADO`, `INDEPENDIENTE`, `DESEMPLEADO`, `ESTUDIANDO`, `OTRO`.
    - `rango_sueldo`: `MENOS_500K`, `ENTRE_500K_1M`, `ENTRE_1M_1_5M`, `ENTRE_1_5M_2M`, `ENTRE_2M_3M`, `MAS_3M`, `NO_INFORMA`.
-3. Guárdala como **CSV UTF-8** (Excel: *Guardar como → CSV UTF-8 (delimitado por comas)*). Acepta `;` o `,`.
-4. Súbela en `POST /api/egresados/carga-masiva` (campo `archivo`).
+Guarda el archivo como **CSV UTF-8** y súbelo en `POST /api/egresados/carga-masiva` (campo `archivo`).
    - Con `?simulacion=true` solo valida y muestra los errores, sin guardar.
    - Las filas válidas se guardan; las inválidas vuelven en `errores` con su número de fila y el motivo
-     (RUT inválido o repetido, correo mal escrito, especialidad inexistente, etc.).
+     (RUT inválido o repetido, correo mal escrito, carrera inexistente, etc.).
+
+La misma carga detecta el CSV original de Registraduría. `POST /api/egresados/carga-masiva/registraduria/importar`
+sigue disponible para importarlo directamente. Divide el nombre completo
+en primer apellido, segundo apellido y nombres; esta separación puede requerir corrección posterior.
+La importación es atómica, no crea cuentas y no envía correos. Las fechas de nacimiento aceptan `DD/MM/AAAA` o `DD/MM/AA`:
+los años 70–99 se interpretan como 1970–1999 y 00–69 como 2000–2069, por lo que un siglo distinto será incorrecto.
+Las fechas de titulación admiten `DD/MM/AA` o `DD/MM/AAAA` y se validan contra el año de titulación.
+`GET /api/egresados/carga-masiva/exportar` descarga todos los egresados con sus datos actuales en un CSV UTF-8,
+una fila por egresado, sin contraseñas ni historiales.
+El botón de Excel utiliza `GET /api/egresados/carga-masiva/exportar-datos` para generar un `.xlsx` en el navegador.
 
 ---
 
@@ -149,7 +173,7 @@ se crea su cuenta con su correo principal.
 prisma/
   schema.prisma        ← modelo de datos (tablas del diagrama)
   migrations/          ← migraciones SQL generadas por Prisma
-  seed.ts              ← datos iniciales (admin + especialidades)
+  seed.ts              ← datos iniciales (admin + carreras)
 src/
   main.ts              ← arranque, ValidationPipe y Swagger
   app.module.ts        ← módulos y guards globales (JWT + roles)
@@ -157,7 +181,7 @@ src/
   common/              ← decoradores @Public, @Roles, @UsuarioActual, validador de RUT
   auth/                ← HU-13 login y guards
   usuarios/            ← HU-13 cuentas de administradores/funcionarios
-  especialidades/
+  especialidades/      ← módulo de carreras (ruta API /carreras)
   egresados/           ← HU-01, HU-02 y HU-03 (carga-masiva.*)
   comunicaciones/      ← HU-04
 ```
@@ -183,7 +207,8 @@ Otros enums que el diagrama dejaba abiertos: `cargo` (`JEFE_CARRERA`, `SECRETARI
 Cambios y agregados respecto al diagrama:
 
 - **Tabla nueva `comunicacion`** (HU-04): el diagrama no tenía dónde guardar las comunicaciones.
-  Guarda título, contenido, canal, autor, filtros opcionales de destinatarios (especialidad, año de egreso),
+  Guarda título, contenido, canal, autor y filtros opcionales de destinatarios por carrera y año de titulación;
+  conserva los filtros de egreso de comunicaciones históricas.
   `total_destinatarios` y `fecha_publicacion`, que es el "registro del envío" que pide el criterio de aceptación.
 - `cuenta`: se agregaron `activo` (para bloquear el acceso) y `fecha_creacion`.
 - `egresado`: se agregaron `fecha_creacion` y `fecha_actualizacion`.

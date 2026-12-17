@@ -10,10 +10,10 @@ export class ActualizarEgresadoDto extends PartialType(DatosPersonalesDto) {
   estado_perfil?: EstadoPerfil;
 }
 
-// Los datos de egreso (especialidad y años) solo los puede corregir el propio egresado
-// durante el primer año desde su registro; después debe pedirlo a la Secretaría.
-export const CAMPOS_EGRESO = ['id_especialidad', 'anio_ingreso', 'anio_egreso'] as const;
-
 export class ActualizarMiPerfilDto extends PartialType(
-  PickType(DatosPersonalesDto, ['ciudad_residencia', 'apellido_materno', ...CAMPOS_EGRESO] as const),
+  PickType(DatosPersonalesDto, [
+    'nombres', 'apellido_paterno', 'apellido_materno', 'sexo',
+    'pais_residencia', 'region_residencia', 'ciudad_residencia', 'localidad_otra',
+  ] as const),
+  { skipNullProperties: false },
 ) {}

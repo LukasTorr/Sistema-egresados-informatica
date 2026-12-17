@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 
 import { API_URL, mensajeError } from '../../../core/api';
+import { DatosExcel, descargarExcel } from '../../../core/excel';
 
 interface ErrorFila {
   fila: number;
@@ -33,6 +34,21 @@ interface ResultadoCarga {
   accesos_no_enviados?: { fila: number; rut: string; correo: string }[];
 }
 
+const ENCABEZADOS_EGRESADOS: Record<string, string> = {
+  rut: 'RUT', nombres: 'Nombres', apellido_paterno: 'Apellido paterno', apellido_materno: 'Apellido materno',
+  nombre_completo_original: 'Nombre completo original', sexo: 'Sexo', fecha_nacimiento: 'Fecha de nacimiento',
+  carrera: 'Carrera', anio_ingreso: 'Año de ingreso',
+  anio_titulacion: 'Año de titulación', fecha_titulacion: 'Fecha de titulación',
+  pais_residencia: 'País de residencia', region_residencia: 'Región / estado / provincia',
+  ciudad_residencia: 'Ciudad de residencia',
+  correo: 'Correo', telefonos: 'Teléfonos', estado_laboral: 'Estado laboral', empresa: 'Empresa', cargo: 'Cargo',
+  rango_sueldo: 'Rango de sueldo', estado_perfil: 'Estado del perfil',
+};
+
+const COLUMNAS_EXCLUIDAS_EXCEL = new Set([
+  'anio_egreso', 'localidad_pendiente_revision', 'fecha_creacion', 'fecha_actualizacion',
+]);
+
 @Component({
   selector: 'app-carga-masiva',
   standalone: true,
@@ -46,8 +62,7 @@ export class CargaMasivaComponent {
   readonly procesando = signal<'validar' | 'cargar' | null>(null);
   readonly resultado = signal<ResultadoCarga | null>(null);
   readonly error = signal<string | null>(null);
-  readonly plantillaDescargada = signal(false);
-
+  readonly exportando = signal(false);
   // Envío de contraseñas temporales a egresados ya cargados
   readonly pendientes = signal<Pendientes | null>(null);
   readonly incluirSinIngresar = signal(false);
@@ -101,19 +116,32 @@ export class CargaMasivaComponent {
       });
   }
 
-  descargarPlantilla(): void {
+  descargarEgresados(): void {
     this.error.set(null);
-    this.http.get(`${API_URL}/egresados/carga-masiva/plantilla`, { responseType: 'blob' }).subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'plantilla_egresados.csv';
-        a.click();
-        URL.revokeObjectURL(url);
-        this.plantillaDescargada.set(true);
+    this.exportando.set(true);
+    this.http.get<DatosExcel>(`${API_URL}/egresados/carga-masiva/exportar-datos`).subscribe({
+      next: async (datos) => {
+        try {
+          const indices = datos.columnas.flatMap((columna, indice) =>
+            COLUMNAS_EXCLUIDAS_EXCEL.has(columna) ? [] : [indice],
+          );
+          await descargarExcel({
+            columnas: indices.map((indice) => {
+              const columna = datos.columnas[indice];
+              return ENCABEZADOS_EGRESADOS[columna] ?? columna.replace(/_/g, ' ');
+            }),
+            filas: datos.filas.map((fila) => indices.map((indice) => fila[indice])),
+          }, 'Egresados', 'egresados.xlsx');
+        } catch {
+          this.error.set('No fue posible generar el archivo Excel de egresados.');
+        } finally {
+          this.exportando.set(false);
+        }
       },
-      error: (err) => this.error.set(mensajeError(err, 'No fue posible descargar la plantilla.')),
+      error: (err) => {
+        this.exportando.set(false);
+        this.error.set(mensajeError(err, 'No fue posible descargar los egresados.'));
+      },
     });
   }
 
@@ -134,6 +162,7 @@ export class CargaMasivaComponent {
     const datos = new FormData();
     datos.append('archivo', archivo);
     this.error.set(null);
+    this.resultado.set(null);
     this.procesando.set(simulacion ? 'validar' : 'cargar');
     this.http
       .post<ResultadoCarga>(`${API_URL}/egresados/carga-masiva`, datos, {

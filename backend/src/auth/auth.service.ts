@@ -99,7 +99,7 @@ export class AuthService {
     // Token nuevo sin la marca de contraseña temporal, para que pueda seguir usando el sistema sin volver a entrar.
     const payload: UsuarioToken = {
       sub: usuario.sub,
-      correo: usuario.correo,
+      correo: cuenta.correo,
       rol: usuario.rol,
       id_egresado: usuario.id_egresado,
       id_funcionario: usuario.id_funcionario,

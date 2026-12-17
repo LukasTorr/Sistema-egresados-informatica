@@ -20,7 +20,7 @@ interface EgresadoAsistencia {
   nombres: string;
   apellido_paterno: string;
   apellido_materno: string | null;
-  anio_egreso: number | null;
+  anio_titulacion: number | null;
 }
 
 interface Asistencia {
@@ -430,12 +430,12 @@ export class ActividadDetalleComponent {
     if (!a) return;
     const celda = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const filas = [
-      ['RUT', 'Nombre', 'Año de egreso', ...a.sesiones.map((sesion) => sesion.titulo)].map(celda).join(';'),
+      ['RUT', 'Nombre', 'Año de titulación', ...a.sesiones.map((sesion) => sesion.titulo)].map(celda).join(';'),
       ...a.inscripciones.map((inscripcion) =>
         [
           inscripcion.egresado.rut,
           this.nombre(inscripcion.egresado),
-          inscripcion.egresado.anio_egreso,
+          inscripcion.egresado.anio_titulacion,
           ...a.sesiones.map((sesion) =>
             sesion.asistencias.find((r) => r.id_egresado === inscripcion.id_egresado)?.asistio
               ? 'Asistió'

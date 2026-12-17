@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { EstadoLaboral, EstadoPerfil } from '@prisma/client';
-import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 import { PaginacionDto } from '../../common/utils/paginacion.dto';
 
 export class FiltroEgresadosDto extends PaginacionDto {
@@ -14,25 +14,31 @@ export class FiltroEgresadosDto extends PaginacionDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  id_especialidad?: number;
+  id_carrera?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  anio_egreso?: number;
+  anio_titulacion?: number;
 
-  @ApiPropertyOptional({ description: 'Año de egreso desde (inclusive)' })
+  @ApiPropertyOptional({ description: 'Año de titulación desde (inclusive)' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  anio_egreso_desde?: number;
+  anio_titulacion_desde?: number;
 
-  @ApiPropertyOptional({ description: 'Año de egreso hasta (inclusive)' })
+  @ApiPropertyOptional({ description: 'Año de titulación hasta (inclusive)' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  anio_egreso_hasta?: number;
+  anio_titulacion_hasta?: number;
+
+  @ApiPropertyOptional({ description: 'Filtrar localidades pendientes de revisión', type: Boolean })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' ? true : value === 'false' ? false : value)
+  @IsBoolean()
+  localidad_pendiente_revision?: boolean;
 
   @ApiPropertyOptional({ enum: EstadoLaboral, description: 'Según la situación laboral actual' })
   @IsOptional()

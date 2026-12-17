@@ -13,6 +13,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 
 import { API_URL, mensajeError } from '../../../core/api';
 import { CatalogosService } from '../../../core/services/catalogos.service';
+import { SelectorCiudadComponent } from '../../../shared/selector-ciudad/selector-ciudad.component';
+import { OPCIONES_SEXO, SelectorComponent } from '../../../shared/selector/selector.component';
 import {
   formatearRut,
   rutValidator,
@@ -26,12 +28,12 @@ type Situacion =
   | 'otro';
 type Campo =
   | 'nombres'
-  | 'apellidos'
+  | 'apellidoPaterno'
   | 'rut'
   | 'correo'
   | 'telefono'
   | 'anioIngreso'
-  | 'anioEgreso';
+  | 'anioTitulacion';
 
 interface Acceso {
   correo: string;
@@ -57,7 +59,7 @@ const ANIO_ACTUAL = new Date().getFullYear();
 @Component({
   selector: 'app-registrar-egresado',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, SelectorCiudadComponent, SelectorComponent],
   templateUrl: './registrar-egresado.component.html',
   styleUrl: './registrar-egresado.component.css',
 })
@@ -70,33 +72,22 @@ export class RegistrarEgresadoComponent {
 
   private correosExistentes: string[] = [];
 
-  readonly generos = ['Femenino', 'Masculino', 'Otro', 'Prefiero no decir'];
-
-  readonly regiones = [
-    'Arica y Parinacota',
-    'Tarapacá',
-    'Antofagasta',
-    'Atacama',
-    'Coquimbo',
-    'Valparaíso',
-    'Metropolitana de Santiago',
-    "Libertador General Bernardo O'Higgins",
-    'Maule',
-    'Ñuble',
-    'Biobío',
-    'La Araucanía',
-    'Los Ríos',
-    'Los Lagos',
-    'Aysén',
-    'Magallanes',
-  ];
+  readonly paises = signal<{ codigo: string; nombre: string }[]>([]);
+  readonly regiones = signal<{ codigo: string; nombre: string }[]>([]);
+  readonly ciudades = signal<string[]>([]);
+  readonly cargandoCiudades = signal(false);
 
   readonly anios = Array.from(
     { length: ANIO_ACTUAL - 1989 },
     (_, i) => ANIO_ACTUAL - i,
   );
+  readonly opcionesSexo = OPCIONES_SEXO;
+  readonly opcionesAnios = this.anios.map((anio) => ({ valor: String(anio), etiqueta: String(anio) }));
+  readonly opcionesPaises = computed(() => this.paises().map((pais) => ({ valor: pais.codigo, etiqueta: pais.nombre })));
+  readonly opcionesRegiones = computed(() => this.regiones().map((region) => ({ valor: region.codigo, etiqueta: region.nombre })));
 
-  readonly especialidades = inject(CatalogosService).especialidades;
+  readonly carreras = inject(CatalogosService).carreras;
+  readonly opcionesCarreras = computed(() => this.carreras().map((carrera) => ({ valor: String(carrera.id_carrera), etiqueta: carrera.nombre })));
   readonly errorServidor = signal<string | null>(null);
 
   readonly situaciones: { valor: Situacion; etiqueta: string }[] = [
@@ -113,25 +104,79 @@ export class RegistrarEgresadoComponent {
 
   readonly form = this.fb.nonNullable.group({
     nombres: ['', Validators.required],
-    apellidos: ['', Validators.required],
+    apellidoPaterno: ['', Validators.required],
+    apellidoMaterno: [''],
     rut: ['', [Validators.required, rutValidator()]],
     fechaNacimiento: [''],
-    genero: [''],
+    sexo: [''],
     correo: [
       '',
       [Validators.required, Validators.email, this.correoDuplicadoValidator()],
     ],
     telefono: ['', Validators.required],
-    region: [''],
-    linkedin: [''],
+    pais_residencia: [''],
+    region_residencia: [''],
+    ciudad_residencia: [''],
+    localidad_otra: [false],
     anioIngreso: ['', Validators.required],
-    anioEgreso: ['', Validators.required],
-    anioTitulacion: [''],
+    anioTitulacion: ['', Validators.required],
+    fechaTitulacion: [''],
     area: [''],
     situacion: ['empleado' as Situacion, Validators.required],
     empresa: [''],
     cargo: [''],
   });
+
+  constructor() {
+    this.http.get<{ codigo: string; nombre: string }[]>(`${API_URL}/ubicaciones/paises`).subscribe({
+      next: (paises) => this.paises.set(paises),
+      error: (err) => this.errorServidor.set(mensajeError(err, 'No fue posible cargar los países.')),
+    });
+  }
+
+  cambiarPais(): void {
+    const pais = this.form.controls.pais_residencia.value;
+    this.form.patchValue({ region_residencia: '', ciudad_residencia: '', localidad_otra: false });
+    this.regiones.set([]);
+    if (pais) {
+      this.http.get<{ codigo: string; nombre: string }[]>(`${API_URL}/ubicaciones/regiones`, { params: { pais } }).subscribe({
+        next: (regiones) => {
+          if (this.form.controls.pais_residencia.value === pais) this.regiones.set(regiones);
+        },
+        error: (err) => {
+          if (this.form.controls.pais_residencia.value === pais) this.errorServidor.set(mensajeError(err, 'No fue posible cargar las regiones.'));
+        },
+      });
+    }
+    this.cargarCiudades(pais);
+  }
+
+  cambiarRegion(): void {
+    this.form.patchValue({ ciudad_residencia: '', localidad_otra: false });
+    this.cargarCiudades(this.form.controls.pais_residencia.value);
+  }
+
+  private cargarCiudades(pais: string): void {
+    this.ciudades.set([]);
+    if (!pais) {
+      this.cargandoCiudades.set(false);
+      return;
+    }
+    this.cargandoCiudades.set(true);
+    const region = this.form.controls.region_residencia.value;
+    this.http.get<string[]>(`${API_URL}/ubicaciones/ciudades`, { params: { pais, ...(region ? { region } : {}) } }).subscribe({
+      next: (ciudades) => {
+        if (this.form.controls.pais_residencia.value !== pais || this.form.controls.region_residencia.value !== region) return;
+        this.ciudades.set(ciudades);
+        this.cargandoCiudades.set(false);
+      },
+      error: (err) => {
+        if (this.form.controls.pais_residencia.value !== pais || this.form.controls.region_residencia.value !== region) return;
+        this.cargandoCiudades.set(false);
+        this.errorServidor.set(mensajeError(err, 'No fue posible cargar las ciudades.'));
+      },
+    });
+  }
 
   
   private readonly valores = toSignal(this.form.valueChanges, {
@@ -144,7 +189,7 @@ export class RegistrarEgresadoComponent {
 
     const datosCompletos =
       c.nombres.valid &&
-      c.apellidos.valid &&
+      c.apellidoPaterno.valid &&
       c.correo.valid &&
       c.telefono.valid &&
       c.situacion.valid;
@@ -240,19 +285,29 @@ export class RegistrarEgresadoComponent {
 
     this.errorServidor.set(null);
     const v = this.form.getRawValue();
+    if (v.localidad_otra && !v.ciudad_residencia.trim()) {
+      this.errorServidor.set('Escribe el nombre de la otra localidad.');
+      this.guardando.set(false);
+      return;
+    }
     const correo = v.correo.trim().toLowerCase();
-    const [paterno, ...resto] = v.apellidos.trim().split(/\s+/);
     const conEmpresa = this.muestraEmpresa;
 
     const body = {
       rut: v.rut,
       nombres: v.nombres.trim(),
-      apellido_paterno: paterno,
-      apellido_materno: resto.join(' ') || undefined,
-      id_especialidad: v.area ? Number(v.area) : undefined,
-      ciudad_residencia: v.region || undefined,
+      apellido_paterno: v.apellidoPaterno.trim(),
+      apellido_materno: v.apellidoMaterno.trim() || undefined,
+      sexo: v.sexo || undefined,
+      fecha_nacimiento: v.fechaNacimiento || undefined,
+      id_carrera: v.area ? Number(v.area) : undefined,
+      pais_residencia: v.pais_residencia || undefined,
+      region_residencia: v.region_residencia || undefined,
+      ciudad_residencia: v.ciudad_residencia.trim() || undefined,
+      localidad_otra: v.localidad_otra,
       anio_ingreso: Number(v.anioIngreso),
-      anio_egreso: Number(v.anioEgreso),
+      anio_titulacion: Number(v.anioTitulacion),
+      fecha_titulacion: v.fechaTitulacion || undefined,
       correos: [{ correo, tipo: 'PERSONAL', es_principal: true }],
       telefonos: [{ telefono: v.telefono.replace(/[^+0-9 ]/g, '').trim(), tipo: 'MOVIL', es_principal: true }],
       situacion_laboral: {

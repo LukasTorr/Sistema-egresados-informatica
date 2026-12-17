@@ -12,7 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CrearComunicacionDto } from './dto/crear-comunicacion.dto';
 
 const INCLUDE_COMUNICACION = {
-  especialidad: true,
+  carrera: true,
   autor: { select: { id_cuenta: true, correo: true } },
   funcionario: { select: { nombres: true, apellido_paterno: true, cargo: true } },
 } satisfies Prisma.comunicacionInclude;
@@ -34,13 +34,13 @@ export class ComunicacionesService {
     audienciaExtra?: Prisma.egresadoWhereInput,
   ) {
     if (
-      dto.id_especialidad !== undefined &&
-      !(await this.prisma.especialidad.findUnique({ where: { id_especialidad: dto.id_especialidad } }))
+      dto.id_carrera !== undefined &&
+      !(await this.prisma.carrera.findUnique({ where: { id_carrera: dto.id_carrera } }))
     ) {
-      throw new BadRequestException(`La especialidad ${dto.id_especialidad} no existe`);
+      throw new BadRequestException(`La carrera ${dto.id_carrera} no existe`);
     }
 
-    const { anio_egreso_desde: desde, anio_egreso_hasta: hasta } = dto;
+    const { anio_titulacion_desde: desde, anio_titulacion_hasta: hasta } = dto;
     if (desde && hasta && desde > hasta) {
       throw new BadRequestException('El año "desde" no puede ser mayor que el año "hasta"');
     }
@@ -55,8 +55,8 @@ export class ComunicacionesService {
     await this.validarDestino(tipo_destino, dto.id_destino);
     const filtros: Prisma.egresadoWhereInput = {
       estado_perfil: { not: EstadoPerfil.INACTIVO },
-      id_especialidad: dto.id_especialidad,
-      anio_egreso: desde || hasta ? { gte: desde, lte: hasta } : undefined,
+      id_carrera: dto.id_carrera,
+      anio_titulacion: desde || hasta ? { gte: desde, lte: hasta } : undefined,
     };
     const whereEgresados: Prisma.egresadoWhereInput = audienciaExtra
       ? { AND: [filtros, audienciaExtra] }
@@ -266,9 +266,11 @@ export class ComunicacionesService {
     });
     return {
       AND: [
-        { OR: [{ id_especialidad: null }, { id_especialidad: egresado.id_especialidad ?? -1 }] },
+        { OR: [{ id_carrera: null }, { id_carrera: egresado.id_carrera ?? -1 }] },
         { OR: [{ anio_egreso_desde: null }, { anio_egreso_desde: { lte: egresado.anio_egreso ?? -1 } }] },
         { OR: [{ anio_egreso_hasta: null }, { anio_egreso_hasta: { gte: egresado.anio_egreso ?? 9999 } }] },
+        { OR: [{ anio_titulacion_desde: null }, { anio_titulacion_desde: { lte: egresado.anio_titulacion ?? -1 } }] },
+        { OR: [{ anio_titulacion_hasta: null }, { anio_titulacion_hasta: { gte: egresado.anio_titulacion ?? 9999 } }] },
       ],
     };
   }

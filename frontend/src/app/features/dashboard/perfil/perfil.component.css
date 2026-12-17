@@ -26,3 +26,71 @@
   color: var(--p-muted);
   margin: 0;
 }
+
+.buscador {
+  position: relative;
+}
+
+.buscador > input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sugerencias {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--p-border-strong);
+  border-radius: 8px;
+  background: var(--p-surface);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+}
+
+.sugerencia {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--p-ink);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sugerencia:hover,
+.sugerencia--activa {
+  background: var(--p-surface-2);
+}
+
+.sugerencias__vacio {
+  margin: 0;
+  padding: 10px;
+  color: var(--p-muted);
+  font-size: 0.8rem;
+}
+
+.localidad-ayuda {
+  color: var(--p-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.localidad-enlace {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--p-link);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}

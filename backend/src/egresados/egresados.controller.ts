@@ -24,9 +24,11 @@ import { RolCuenta } from '@prisma/client';
 import { Roles, SoloPersonal } from '../common/decorators/roles.decorator';
 import { UsuarioActual, UsuarioToken } from '../common/decorators/usuario-actual.decorator';
 import { ActualizarEgresadoDto, ActualizarMiPerfilDto } from './dto/actualizar-egresado.dto';
+import { AprobarLocalidadDto } from './dto/aprobar-localidad.dto';
 import {
   ActualizarCorreoDto,
   ActualizarTelefonoDto,
+  CambiarMiCorreoDto,
   CorreoDto,
   TelefonoDto,
 } from './dto/contacto.dto';
@@ -100,14 +102,21 @@ export class EgresadosController {
   @Roles(RolCuenta.EGRESADO)
   @ApiTags('HU-02 · Consultar y actualizar egresados')
   @ApiOperation({
-    summary: 'El egresado actualiza su ciudad, apellido materno y, durante el primer año, sus datos de egreso',
+    summary: 'El egresado actualiza sus nombres, apellidos, sexo y residencia',
     description:
-      'Especialidad, año de ingreso y año de egreso solo se pueden cambiar durante 1 año desde el registro ' +
-      '(ver puede_editar_egreso y edicion_egreso_hasta en GET /egresados/me); después responde 403. ' +
+      'Para corregir su RUT, fecha de nacimiento o datos académicos, debe contactar a Secretaría o Jefatura. ' +
       'Para correos, teléfonos y situación laboral usa los endpoints /egresados/{id}/... con tu propio id.',
   })
   actualizarMiPerfil(@UsuarioActual() usuario: UsuarioToken, @Body() dto: ActualizarMiPerfilDto) {
     return this.egresadosService.actualizarMiPerfil(usuario, dto);
+  }
+
+  @Patch('me/correo')
+  @Roles(RolCuenta.EGRESADO)
+  @ApiTags('Egresados · Contacto')
+  @ApiOperation({ summary: 'Cambiar correo de contacto y acceso con la contraseña actual' })
+  cambiarMiCorreo(@UsuarioActual() usuario: UsuarioToken, @Body() dto: CambiarMiCorreoDto) {
+    return this.egresadosService.cambiarMiCorreo(usuario, dto);
   }
 
   // HU-01
@@ -141,11 +150,11 @@ export class EgresadosController {
   @ApiOperation({
     summary: 'Métricas del directorio para el panel de Jefatura, con filtro por cohorte',
     description:
-      'Conserva los indicadores base y agrega distribuciones demográficas por especialidad, año de egreso y ciudad; ' +
+      'Conserva los indicadores base y agrega distribuciones demográficas por carrera, año de titulación y ciudad; ' +
       'situación laboral actual por estado (porcentaje sobre todos los egresados); rangos de sueldo y conteos con/sin ' +
       'dato (sobre egresados con situación actual); contacto registrado, actualización general del perfil en 12 meses; ' +
       'y hasta 12 actividades iniciadas recientes con inscritos, asistentes y respuestas de encuestas PLATAFORMA. ' +
-      'anio_egreso_desde/anio_egreso_hasta filtran los datos por cohorte; informes de cierre y asistencia promedio ' +
+      'anio_titulacion_desde/anio_titulacion_hasta filtran los datos por cohorte; informes de cierre y asistencia promedio ' +
       'se mantienen como indicadores globales. La presencia de contacto no verifica que los datos sigan vigentes.',
   })
   @ApiOkResponse({ type: MetricasEgresadosRespuestaDto })
@@ -177,6 +186,17 @@ export class EgresadosController {
     return this.egresadosService.actualizar(id, dto, usuario);
   }
 
+  @Patch(':id/localidad/aprobar')
+  @SoloPersonal()
+  @ApiOperation({ summary: 'Aprobar localidad pendiente de revisión' })
+  aprobarLocalidad(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AprobarLocalidadDto,
+    @UsuarioActual() usuario: UsuarioToken,
+  ) {
+    return this.egresadosService.aprobarLocalidad(id, dto, usuario);
+  }
+
   @Get(':id/historial')
   @SoloPersonal()
   @ApiTags('HU-02 · Consultar y actualizar egresados')
@@ -201,6 +221,7 @@ export class EgresadosController {
   }
 
   @Post(':id/correos')
+  @SoloPersonal()
   @ApiTags('Egresados · Contacto')
   @ApiOperation({ summary: 'Agregar correo' })
   agregarCorreo(
@@ -213,6 +234,7 @@ export class EgresadosController {
   }
 
   @Patch(':id/correos/:id_correo')
+  @SoloPersonal()
   @ApiTags('Egresados · Contacto')
   @ApiOperation({ summary: 'Modificar correo o marcarlo como principal' })
   actualizarCorreo(
@@ -226,6 +248,7 @@ export class EgresadosController {
   }
 
   @Delete(':id/correos/:id_correo')
+  @SoloPersonal()
   @ApiTags('Egresados · Contacto')
   @ApiOperation({ summary: 'Eliminar correo (debe quedar al menos un contacto)' })
   eliminarCorreo(
