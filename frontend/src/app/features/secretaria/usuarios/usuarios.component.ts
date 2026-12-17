@@ -63,7 +63,9 @@ export class UsuariosComponent {
   }
 
   cargo(c: Cuenta): string {
-    if (!c.funcionario) return c.rol === 'ADMINISTRADOR' ? 'Jefatura de Carrera' : '—';
+    if (!c.funcionario) return c.rol === 'ADMINISTRADOR' ? 'Administrador' : '—';
+    // La cuenta inicial del sistema (creada por el seed) es ADMINISTRADOR sin cargo de Jefatura.
+    if (c.rol === 'ADMINISTRADOR' && c.funcionario.cargo !== 'JEFE_CARRERA') return 'Administrador';
     return CARGOS[c.funcionario.cargo] ?? c.funcionario.cargo;
   }
 

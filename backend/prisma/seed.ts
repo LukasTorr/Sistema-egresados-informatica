@@ -33,7 +33,7 @@ async function main() {
         create: {
           nombres: 'Administrador',
           apellido_paterno: 'Sistema',
-          cargo: CargoFuncionario.JEFE_CARRERA,
+          cargo: CargoFuncionario.OTRO, // se muestra como "Administrador"; el jefe de carrera se crea desde la plataforma
           rol_funcionario: RolFuncionario.ADMINISTRADOR,
         },
       },

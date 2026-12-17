@@ -20,6 +20,12 @@ const CARGOS: Record<string, string> = {
   OTRO: 'Funcionario DICI',
 };
 
+/** La cuenta inicial del sistema (rol ADMINISTRADOR sin cargo de Jefatura) se muestra como "Administrador". */
+function etiquetaCargo(rol: string, cargo: string): string {
+  if (rol === 'ADMINISTRADOR' && cargo !== 'JEFE_CARRERA') return 'Administrador';
+  return CARGOS[cargo] ?? cargo;
+}
+
 interface RespuestaLogin {
   access_token: string;
   usuario: {
@@ -156,7 +162,7 @@ export class AuthService {
       idEgresado: usuario.id_egresado,
       idFuncionario: usuario.id_funcionario,
       debeCambiarContrasena: usuario.debe_cambiar_contrasena ?? false,
-      cargo: f ? CARGOS[f.cargo] ?? f.cargo : undefined,
+      cargo: f ? etiquetaCargo(usuario.rol, f.cargo) : undefined,
     };
   }
 }
