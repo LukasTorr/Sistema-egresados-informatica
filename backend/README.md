@@ -35,9 +35,21 @@ En vez de escribir SQL a mano:
    Si un campo no existe o tiene el tipo equivocado, el editor marca el error antes de ejecutar.
 
 **Flujo de trabajo cuando cambien el modelo:**
-editar `schema.prisma` → `npx prisma migrate dev --name descripcion_del_cambio` → se crea una
-migración nueva, se aplica en tu MySQL y se regenera el cliente. Esa carpeta de migración se sube al
-repositorio para que el resto del equipo la aplique con el mismo comando.
+
+> Hoy `npx prisma migrate dev` no funciona (error P3006): la migración `20261217010000_datos_personales_academicos`
+> consulta la tabla `_prisma_migrations`, que no existe en la base temporal ("shadow database") de `migrate dev`.
+> Esa migración no se modifica porque ya está aplicada en otras bases. Por eso las migraciones nuevas se generan
+> comparando tu base (ya al día con `migrate deploy`) con el schema:
+
+1. `npx prisma migrate deploy` para dejar tu base al día.
+2. Editar `schema.prisma`.
+3. Crear la carpeta `prisma/migrations/AAAAMMDDhhmmss_descripcion_del_cambio/` y generar su SQL:
+   ```bash
+   npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/AAAAMMDDhhmmss_descripcion_del_cambio/migration.sql
+   ```
+   Revisa el SQL y guárdalo en UTF-8.
+4. `npx prisma migrate deploy` para aplicarla y `npx prisma generate` para regenerar el cliente.
+5. Sube la carpeta de la migración al repositorio; el resto del equipo la aplica con `npx prisma migrate deploy`.
 
 ---
 
@@ -78,18 +90,16 @@ Cambia también `JWT_SECRET` por un texto largo y aleatorio.
 
 ### 4. Crear las tablas (migración)
 ```bash
-npx prisma migrate dev
+npx prisma migrate deploy
 ```
-Esto aplica la migración `prisma/migrations/..._init` y crea todas las tablas del diagrama.
-También ejecuta el *seed* (datos iniciales). Si no lo hizo, córrelo a mano:
+Esto aplica todas las migraciones de `prisma/migrations/` y crea las tablas. Luego carga los datos iniciales:
 ```bash
 npm run prisma:seed
 ```
-El seed crea las carreras y la cuenta administradora definida en `.env`
+El seed crea las carreras y la cuenta del Administrador definida en `.env`
 (`admin@icci.cl` / `Admin1234` por defecto).
 
-> El usuario de MySQL necesita permiso para crear bases de datos, porque `migrate dev` usa una
-> base temporal ("shadow database"). Con `root` no hay problema.
+> No uses `npx prisma migrate dev`: hoy falla con el error P3006 (ver "Flujo de trabajo cuando cambien el modelo").
 
 ### 5. Levantar el servidor
 ```bash
@@ -108,7 +118,8 @@ npm run start:dev
 | Comando | Para qué |
 |---------|----------|
 | `npx prisma studio` | Abre una interfaz web para ver y editar los datos de las tablas |
-| `npx prisma migrate dev --name xxx` | Crea y aplica una migración después de cambiar el schema |
+| `npx prisma migrate deploy` | Aplica las migraciones pendientes |
+| `npx prisma migrate diff ... --script` | Genera el SQL de una migración nueva (ver "Flujo de trabajo") |
 | `npx prisma migrate reset` | Borra la BD, reaplica todas las migraciones y el seed (**solo en desarrollo**) |
 | `npm run build` / `npm run start:prod` | Compilar y correr en producción |
 

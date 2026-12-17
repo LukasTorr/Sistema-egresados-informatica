@@ -116,6 +116,23 @@ export class CargaMasivaComponent {
       });
   }
 
+  descargarPlantilla(): void {
+    this.error.set(null);
+    this.http.get(`${API_URL}/egresados/carga-masiva/plantilla`, { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const enlace = document.createElement('a');
+        enlace.href = url;
+        enlace.download = 'plantilla_egresados.csv';
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      },
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible descargar la plantilla.')),
+    });
+  }
+
   descargarEgresados(): void {
     this.error.set(null);
     this.exportando.set(true);

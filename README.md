@@ -10,10 +10,13 @@
    ```bash
    cd backend
    npm install
-   npx prisma migrate dev
+   npx prisma migrate deploy
    npm run prisma:seed
    npm run start:dev
    ```
+   Para aplicar migraciones se usa `migrate deploy`. Hoy `npx prisma migrate dev` falla (error P3006) porque la
+   migración `20261217010000_datos_personales_academicos` consulta la tabla `_prisma_migrations`, que no existe en la
+   base temporal ("shadow database") que usa `migrate dev`. Para crear una migración nueva ver `backend/README.md`.
 3. Frontend (en otra terminal):
    ```bash
    cd frontend

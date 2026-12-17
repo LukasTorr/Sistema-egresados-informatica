@@ -55,13 +55,29 @@ Para usar otro puerto: `PUERTO_WEB=8090 docker compose up -d`.
 
 ## 4. Actualizar a una versión nueva
 
-Reemplazar la carpeta con el contenido del zip nuevo, **conservando `backend/.env.production`**, y ejecutar:
+**Antes de actualizar, respaldar la base de datos.** Al arrancar, el backend aplica las migraciones nuevas
+y algunas modifican datos (por ejemplo, la de correo único elimina los correos adicionales de cada egresado).
+Con los contenedores de la versión actual corriendo:
+
+```bash
+docker compose exec db sh -c 'exec mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --default-character-set=utf8mb4 "$MYSQL_DATABASE"' > respaldo-$(date +%F).sql
+```
+
+Revisar que el archivo `respaldo-AAAA-MM-DD.sql` no esté vacío y guardarlo fuera de la carpeta del sistema.
+
+Luego reemplazar la carpeta con el contenido del zip nuevo, **conservando `backend/.env.production`**, y ejecutar:
 
 ```bash
 docker compose up -d --build
+docker compose logs backend            # debe decir "API escuchando"; si una migración falla, el log lo indica
 ```
 
 Los datos quedan guardados en volúmenes de Docker y no se pierden.
+Si hubiera que volver atrás, el respaldo se restaura con:
+
+```bash
+docker compose exec -T db sh -c 'exec mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < respaldo-AAAA-MM-DD.sql
+```
 
 ## 5. Comandos útiles
 

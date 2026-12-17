@@ -17,6 +17,8 @@ Instalación y puesta en marcha: [DESPLIEGUE.md](DESPLIEGUE.md).
 | **Secretaría** (cuenta `FUNCIONARIO`) | Personal administrativo | Registrar egresados (uno a uno o por carga masiva CSV), directorio, comunicaciones, ofertas, actividades, encuestas e informes |
 | **Egresado** (cuenta `EGRESADO`) | Titulados de la carrera | Ver y corregir su perfil, ver comunicaciones y ofertas, inscribirse y marcar asistencia en actividades, responder encuestas |
 
+La cuenta inicial que crea el seed (`ADMIN_CORREO`) también es `ADMINISTRADOR`, pero no tiene cargo de Jefatura y se muestra como **Administrador**. Desde ella se crea la cuenta de Jefatura de Carrera y las de Secretaría.
+
 ### Acceso de los egresados
 
 1. Secretaría registra al egresado (formulario o carga masiva).
@@ -24,7 +26,7 @@ Instalación y puesta en marcha: [DESPLIEGUE.md](DESPLIEGUE.md).
 3. El egresado inicia sesión con **RUT o correo** y debe cambiar la contraseña en el primer ingreso.
 4. Si la olvida, la recupera con un código enviado a su correo (**Recuperar contraseña**).
 
-El egresado puede corregir sus datos de egreso durante **1 año** desde su registro; después solo Secretaría o Jefatura.
+El egresado puede actualizar sus nombres, apellidos, sexo, residencia (país, región y ciudad), teléfono, situación laboral y correo (confirmando su contraseña; el correo también es su usuario de acceso). El RUT, la fecha de nacimiento y los datos académicos (carrera, año de ingreso, año y fecha de titulación) solo los corrige Secretaría o Jefatura.
 
 ## 2. Funcionalidades
 
@@ -33,14 +35,14 @@ El egresado puede corregir sus datos de egreso durante **1 año** desde su regis
 | Inicio de sesión | Por rol, con correo o RUT; contraseña temporal y recuperación por código | HU-13 |
 | Registro de egresados | Formulario individual con validación de RUT | HU-01 |
 | Directorio | Búsqueda y filtros de egresados; ficha con correos, teléfonos, situación laboral e historial de cambios | HU-02 |
-| Carga masiva | Importación por CSV con plantilla descargable y reporte de errores por fila | HU-03 |
-| Comunicaciones | Avisos a egresados filtrados por rango de año de egreso y especialidad; envío opcional por correo; notificaciones en el portal | HU-04 |
+| Carga masiva | Importación por CSV con plantilla descargable y reporte de errores por fila; reconoce el CSV de Registraduría (sin crear cuentas ni enviar correos); exportación de egresados a Excel | HU-03 |
+| Comunicaciones | Avisos a egresados filtrados por carrera y rango de año de titulación; envío opcional por correo; notificaciones en el portal | HU-04 |
 | Ofertas laborales | Publicación con imagen o afiche, enlace o correo para postular | HU-05, HU-06 |
 | Actividades | Con cupo, sesiones e inscripción de egresados | HU-07 |
 | Asistencia | El egresado marca asistencia con un código de 6 caracteres (válido desde 1 h antes del inicio hasta el término); también se puede registrar a mano | HU-08 |
 | Encuestas | En la plataforma o con enlace a Google Forms; las ligadas a una actividad solo las ven quienes asistieron; resultados por pregunta | HU-09 |
 | Informes de cierre | Objetivo, desarrollo, asistencia, PDF y evidencias de cada actividad; informe consolidado imprimible | HU-10 |
-| Panel de Jefatura | Métricas de egresados (situación laboral, especialidad, año de egreso) | — |
+| Panel de Jefatura | Métricas de egresados (situación laboral, carrera, año de titulación, ciudad), filtro por cohorte de titulación y evidencia exportable a Excel | — |
 | Ajustes | Cambio de contraseña y tema claro/oscuro | — |
 
 ## 3. Arquitectura
@@ -75,13 +77,14 @@ backend/
   prisma/
     schema.prisma          modelo de datos
     migrations/            historial de cambios de la base (se aplican con prisma migrate deploy)
-    seed.ts                datos iniciales: especialidades y cuenta de Jefatura
+    seed.ts                datos iniciales: carreras y cuenta del Administrador
     seed-demo.ts           datos de prueba (solo desarrollo)
   src/
     auth/                  login, perfil, cambio y recuperación de contraseña, guards de JWT y roles
     usuarios/              cuentas del personal
     egresados/             registro, directorio, perfil, carga masiva, métricas
-    especialidades/        catálogo de especialidades
+    especialidades/        catálogo de carreras (ruta /api/carreras)
+    ubicaciones/           países, regiones y ciudades (catálogos locales)
     comunicaciones/        comunicaciones y notificaciones
     ofertas/               ofertas laborales e imágenes
     actividades/           actividades, sesiones, inscripción, asistencia, informes de cierre
@@ -113,7 +116,7 @@ frontend/
 | Grupo | Tablas |
 |---|---|
 | Cuentas | `cuenta`, `funcionario`, `codigo_recuperacion` |
-| Egresados | `egresado`, `egresado_correo`, `egresado_telefono`, `situacion_laboral`, `movimiento_perfil` (historial de cambios), `especialidad` |
+| Egresados | `egresado`, `egresado_correo`, `egresado_telefono`, `situacion_laboral`, `movimiento_perfil` (historial de cambios), `especialidad` (en el código y la API se llama `carrera`) |
 | Comunicación | `comunicacion`, `notificacion`, `oferta_laboral` |
 | Actividades | `actividad`, `sesion_actividad`, `inscripcion_actividad`, `asistencia_actividad`, `informe_cierre`, `archivo_informe` |
 | Encuestas | `encuesta`, `pregunta`, `respuesta_encuesta`, `respuesta_pregunta` |
@@ -128,9 +131,10 @@ Todas las rutas comienzan con `/api`. La documentación interactiva (Swagger) es
 |---|---|
 | `/api/auth` | `POST login`, `GET perfil`, `PATCH contrasena`, `POST recuperar-contrasena`, `POST recuperar-contrasena/confirmar` |
 | `/api/usuarios` | listar cuentas, `POST funcionarios`, `PATCH :id_cuenta/estado` |
-| `/api/egresados` | CRUD, `GET me` / `PATCH me` (egresado), correos, teléfonos, situaciones laborales, historial, métricas, accesos pendientes |
-| `/api/egresados/carga-masiva` | carga de CSV |
-| `/api/especialidades` | listar, crear, editar |
+| `/api/egresados` | CRUD, `GET me` / `PATCH me` / `PATCH me/correo` (egresado), aprobar localidad, correos, teléfonos, situaciones laborales, historial, métricas, accesos pendientes |
+| `/api/egresados/carga-masiva` | plantilla, carga de CSV (formato general o Registraduría), exportación CSV y datos para Excel |
+| `/api/carreras` | listar, crear, editar |
+| `/api/ubicaciones` | `paises`, `regiones?pais=`, `ciudades?pais=&region=` |
 | `/api/comunicaciones` | crear, listar, `mis-comunicaciones`, notificaciones y marcar como leídas |
 | `/api/ofertas` | CRUD e imagen |
 | `/api/actividades` | CRUD, inscripción, sesiones, códigos y registro de asistencia, informe de cierre y archivos |

@@ -22,6 +22,7 @@
     <button type="button" class="btn btn--primary" [disabled]="!archivo() || procesando()" (click)="procesar(false)">
       {{ procesando() === 'cargar' ? 'Cargando…' : 'Cargar egresados' }}
     </button>
+    <button type="button" class="btn btn--outline" (click)="descargarPlantilla()">Descargar plantilla CSV</button>
     <button type="button" class="btn btn--outline" [disabled]="exportando()" (click)="descargarEgresados()">
       {{ exportando() ? 'Generando Excel…' : 'Descargar egresados Excel' }}
     </button>
