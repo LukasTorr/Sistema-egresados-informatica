@@ -28,8 +28,8 @@ export interface MetricasEgresados {
   informes_cierre: number;
   asistencia_promedio: number;
   demografia: {
-    por_especialidad: { especialidad: string; cantidad: number }[];
-    por_anio_egreso: { anio_egreso: number | null; etiqueta: string; cantidad: number }[];
+    por_carrera: { carrera: string; cantidad: number }[];
+    por_anio_titulacion: { anio_titulacion: number | null; etiqueta: string; cantidad: number }[];
     por_ciudad: { ciudad: string; cantidad: number }[];
   };
   empleabilidad: {

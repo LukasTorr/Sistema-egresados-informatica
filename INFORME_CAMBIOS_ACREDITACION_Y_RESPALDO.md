@@ -20,7 +20,7 @@ El sistema puede apoyar la recopilación y presentación de evidencia sobre egre
 | Encuestas e informes | Encuestas de plataforma o enlace Forms e informe de cierre. | Se valida el término de la última sesión antes de responder encuestas `PLATAFORMA` asociadas. `FORMS` conserva el flujo externo. El informe muestra resultados internos junto con el desglose de asistencia por sesión y aclara que Forms almacena sus respuestas en el proveedor externo. |
 | Métricas HU-11 | Tarjetas numéricas generales del directorio. | Se añadieron desgloses por especialidad, año de egreso, ciudad, situación laboral, rango salarial, contacto registrado, actualización reciente y participación. El endpoint permite filtrar por rango inclusivo de `anio_egreso_desde` / `anio_egreso_hasta`. |
 | Panel HU-12 | Métricas sin los gráficos actuales. | Se incorporó Chart.js para gráficos de demografía, empleo, sueldos y actividad, conservando tarjetas y tablas. El filtro por cohorte se aplica automáticamente al escribir, tras una pausa breve; borrar ambos campos vuelve a todas las cohortes. |
-| Exportación de métricas | Sin exportación agregada del panel. | El panel permite descargar los agregados visibles en CSV. Es evidencia complementaria para análisis interno, no una ficha oficial CNA ni reemplazo del informe de autoevaluación. |
+| Exportación de métricas | Sin exportación agregada del panel. | El panel permite descargar los agregados visibles en Excel. Es evidencia complementaria para análisis interno, no una ficha oficial CNA ni reemplazo del informe de autoevaluación. |
 | Contactabilidad | Contactos guardados en el perfil. | Se muestran conteos de correo/teléfono registrados y perfiles modificados en 12 meses. Un contacto registrado no demuestra que siga vigente; una modificación general no garantiza que haya sido una actualización laboral. |
 | Notificaciones | Comunicaciones publicadas en el portal. | Se agregó persistencia de entregas por egresado, estado de lectura, destinos a recursos y apertura desde la campanita. Actividades, encuestas y ofertas pueden generar notificaciones al publicarse. |
 | Ofertas | Publicación y consulta de ofertas. | Se agregó carga opcional de afiche con límites de tipo/tamaño y limpieza del archivo al reemplazarlo o eliminarlo. El egresado puede abrir el detalle de la oferta desde Inicio/listados y notificaciones. |
@@ -68,7 +68,7 @@ Algunas fichas CNA de carreras específicas solicitan indicadores por las cinco 
 - Estado laboral declarado y distribución de rangos de sueldo declarados.
 - Cobertura de correo/teléfono registrados y fecha de modificación general del perfil.
 - Participación en actividades, asistencia por sesión, informes de cierre y respuestas de encuestas internas.
-- Exportación CSV agregada del conjunto visible y filtro de cohortes en el panel.
+- Exportación Excel agregada del conjunto visible y filtro de cohortes en el panel.
 
 ### Límites que deben explicarse al cliente
 

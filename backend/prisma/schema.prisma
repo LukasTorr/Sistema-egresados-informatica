@@ -33,6 +33,11 @@ enum EstadoPerfil {
   INACTIVO
 }
 
+enum Sexo {
+  HOMBRE
+  MUJER
+}
+
 enum TipoCorreo {
   PERSONAL
   INSTITUCIONAL
@@ -173,8 +178,8 @@ model funcionario {
   @@map("funcionario")
 }
 
-model especialidad {
-  id_especialidad Int    @id @default(autoincrement())
+model carrera {
+  id_carrera Int    @id @default(autoincrement()) @map("id_especialidad")
   nombre          String @unique @db.VarChar(120)
 
   egresados      egresado[]
@@ -186,20 +191,29 @@ model especialidad {
 model egresado {
   id_egresado         Int          @id @default(autoincrement())
   id_cuenta           Int?         @unique
-  id_especialidad     Int?
+  id_carrera          Int?         @map("id_especialidad")
   rut                 String       @unique @db.VarChar(12)
   nombres             String       @db.VarChar(100)
   apellido_paterno    String       @db.VarChar(60)
   apellido_materno    String?      @db.VarChar(60)
+  nombre_completo_original String? @db.VarChar(255)
+  sexo                Sexo?
+  fecha_nacimiento    DateTime?    @db.Date
+  // Código ISO 3166-1 alfa-2 (ej. CL). La ciudad se valida contra el catálogo local salvo "otra localidad".
+  pais_residencia     String?      @db.VarChar(2)
+  region_residencia   String?      @db.VarChar(20)
   ciudad_residencia   String?      @db.VarChar(100)
+  localidad_pendiente_revision Boolean @default(false)
   anio_ingreso        Int?
   anio_egreso         Int?
+  anio_titulacion     Int?
+  fecha_titulacion    DateTime?    @db.Date
   estado_perfil       EstadoPerfil @default(INCOMPLETO)
   fecha_creacion      DateTime     @default(now())
   fecha_actualizacion DateTime     @updatedAt
 
   cuenta       cuenta?              @relation(fields: [id_cuenta], references: [id_cuenta])
-  especialidad especialidad?        @relation(fields: [id_especialidad], references: [id_especialidad])
+  carrera      carrera?             @relation(fields: [id_carrera], references: [id_carrera])
   correos      egresado_correo[]
   telefonos    egresado_telefono[]
   situaciones  situacion_laboral[]
@@ -211,6 +225,7 @@ model egresado {
 
   @@index([apellido_paterno])
   @@index([anio_egreso])
+  @@index([anio_titulacion])
   @@map("egresado")
 }
 
@@ -224,6 +239,7 @@ model egresado_correo {
   egresado egresado @relation(fields: [id_egresado], references: [id_egresado], onDelete: Cascade)
 
   @@unique([id_egresado, correo])
+  @@unique([id_egresado, es_principal])
   @@map("egresado_correo")
 }
 
@@ -305,10 +321,12 @@ model comunicacion {
   titulo              String            @db.VarChar(150)
   contenido           String            @db.Text
   canal               CanalComunicacion @default(PORTAL)
-  id_especialidad     Int?
+  id_carrera          Int?              @map("id_especialidad")
   // Rango de años de egreso de los destinatarios (null = sin límite por ese lado).
   anio_egreso_desde   Int?
   anio_egreso_hasta   Int?
+  anio_titulacion_desde Int?
+  anio_titulacion_hasta Int?
   tipo_destino        TipoDestinoNotificacion @default(GENERAL)
   id_destino          Int?
   total_destinatarios Int               @default(0)
@@ -318,7 +336,7 @@ model comunicacion {
 
   funcionario  funcionario?  @relation(fields: [id_funcionario], references: [id_funcionario])
   autor        cuenta        @relation(fields: [id_cuenta_autor], references: [id_cuenta])
-  especialidad especialidad? @relation(fields: [id_especialidad], references: [id_especialidad])
+  carrera      carrera? @relation(fields: [id_carrera], references: [id_carrera])
   notificaciones notificacion[]
 
   @@index([fecha_publicacion])

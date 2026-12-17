@@ -13,24 +13,28 @@ import {
   RangoSueldo,
   RolCuenta,
 } from '@prisma/client';
+import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcryptjs';
 import { AuthService } from '../auth/auth.service';
 import { UsuarioToken } from '../common/decorators/usuario-actual.decorator';
 import { generarContrasenaTemporal } from '../common/utils/contrasena-temporal';
 import { rangoPagina, respuestaPaginada } from '../common/utils/paginacion.dto';
 import { CorreoService, DatosAccesoEgresado } from '../correo/correo.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { UbicacionesService } from '../ubicaciones/ubicaciones.service';
 import {
   ActualizarCorreoDto,
   ActualizarTelefonoDto,
+  CambiarMiCorreoDto,
   CorreoDto,
   TelefonoDto,
 } from './dto/contacto.dto';
 import {
   ActualizarEgresadoDto,
   ActualizarMiPerfilDto,
-  CAMPOS_EGRESO,
 } from './dto/actualizar-egresado.dto';
 import { CrearEgresadoDto } from './dto/crear-egresado.dto';
+import { AprobarLocalidadDto } from './dto/aprobar-localidad.dto';
 import { FiltroMetricasEgresadosDto } from './dto/filtro-metricas-egresados.dto';
 import { FiltroEgresadosDto } from './dto/filtro-egresados.dto';
 import {
@@ -39,7 +43,7 @@ import {
 } from './dto/situacion-laboral.dto';
 
 const INCLUDE_DETALLE = {
-  especialidad: true,
+  carrera: true,
   correos: { orderBy: [{ es_principal: 'desc' }, { id_correo: 'asc' }] },
   telefonos: { orderBy: [{ es_principal: 'desc' }, { id_telefono: 'asc' }] },
   situaciones: { orderBy: [{ es_actual: 'desc' }, { fecha_inicio: 'desc' }] },
@@ -51,10 +55,17 @@ const CAMPOS_AUDITADOS = [
   'nombres',
   'apellido_paterno',
   'apellido_materno',
-  'id_especialidad',
+  'sexo',
+  'fecha_nacimiento',
+  'id_carrera',
   'ciudad_residencia',
+  'pais_residencia',
+  'region_residencia',
+  'localidad_pendiente_revision',
   'anio_ingreso',
   'anio_egreso',
+  'anio_titulacion',
+  'fecha_titulacion',
   'estado_perfil',
 ] as const;
 
@@ -95,37 +106,94 @@ export interface ResultadoAcceso {
   contrasena_temporal?: string;
 }
 
-const UN_ANIO_MS = 365 * 24 * 60 * 60 * 1000;
-
-/** Fecha hasta la que el egresado puede modificar sus datos de egreso (1 año desde su registro). */
-export function limiteEdicionEgreso(fecha_creacion: Date): Date {
-  return new Date(fecha_creacion.getTime() + UN_ANIO_MS);
-}
-
 @Injectable()
 export class EgresadosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly correo: CorreoService,
+    private readonly ubicaciones: UbicacionesService,
+    private readonly jwt: JwtService,
   ) {}
+
+  private erroresFechas(datos: {
+    fecha_nacimiento?: string;
+    fecha_titulacion?: string;
+    anio_titulacion?: number | null;
+  }): string[] {
+    const errores: string[] = [];
+    if (datos.fecha_nacimiento && datos.fecha_nacimiento > new Date().toISOString().slice(0, 10)) {
+      errores.push('fecha_nacimiento no puede ser futura');
+    }
+    if (datos.fecha_titulacion && Number(datos.fecha_titulacion.slice(0, 4)) !== datos.anio_titulacion) {
+      errores.push('fecha_titulacion debe corresponder al anio_titulacion');
+    }
+    return errores;
+  }
+
+  /** Valida la ubicación contra el catálogo y devuelve los valores a guardar. */
+  private resolverUbicacion(
+    datos: { pais_residencia?: string; region_residencia?: string | null; ciudad_residencia?: string; localidad_otra?: boolean },
+    actual?: { pais_residencia: string | null; region_residencia?: string | null },
+  ) {
+    const pais = (datos.pais_residencia ?? actual?.pais_residencia ?? undefined)?.toUpperCase();
+    if (pais && !this.ubicaciones.paisValido(pais)) {
+      throw new BadRequestException('El país de residencia no es válido');
+    }
+    const region = datos.region_residencia !== undefined
+      ? datos.region_residencia
+      : pais === actual?.pais_residencia ? actual?.region_residencia : null;
+    if (region && (!pais || !this.ubicaciones.regionValida(pais, region))) {
+      throw new BadRequestException('La región no corresponde al país seleccionado');
+    }
+    const resultado: {
+      pais_residencia?: string; region_residencia?: string | null;
+      ciudad_residencia?: string; localidad_pendiente_revision?: boolean;
+    } = {};
+    if (datos.pais_residencia !== undefined) resultado.pais_residencia = pais;
+    if (datos.region_residencia !== undefined) resultado.region_residencia = region || null;
+    if (datos.ciudad_residencia === undefined) return resultado;
+    if (!datos.ciudad_residencia) {
+      return { ...resultado, ciudad_residencia: datos.ciudad_residencia, localidad_pendiente_revision: false };
+    }
+    if (!pais) throw new BadRequestException('Selecciona el país de residencia antes de la ciudad');
+    if (datos.localidad_otra) {
+      return { ...resultado, ciudad_residencia: datos.ciudad_residencia, localidad_pendiente_revision: true };
+    }
+    const ciudad = this.ubicaciones.ciudadValida(pais, datos.ciudad_residencia, region);
+    if (!ciudad) {
+      throw new BadRequestException(
+        `La ciudad "${datos.ciudad_residencia}" no está en el catálogo de la ubicación seleccionada; elige "Otra localidad" si no aparece`,
+      );
+    }
+    return { ...resultado, ciudad_residencia: ciudad, localidad_pendiente_revision: false };
+  }
 
   // HU-01: registrar
   async validarRegistro(dto: CrearEgresadoDto, tx: Tx = this.prisma): Promise<string[]> {
-    const errores: string[] = [];
+    const errores: string[] = this.erroresFechas(dto);
+    try {
+      this.resolverUbicacion(dto);
+    } catch (error) {
+      if (!(error instanceof BadRequestException)) throw error;
+      errores.push(error.message);
+    }
     if (!dto.correos?.length && !dto.telefonos?.length) {
       errores.push('Debe indicar al menos un correo o un teléfono de contacto');
     }
     if (dto.anio_ingreso && dto.anio_egreso && dto.anio_egreso < dto.anio_ingreso) {
       errores.push('anio_egreso no puede ser anterior a anio_ingreso');
     }
+    if (dto.anio_ingreso && dto.anio_titulacion && dto.anio_titulacion < dto.anio_ingreso) {
+      errores.push('anio_titulacion no puede ser anterior a anio_ingreso');
+    }
     if (await tx.egresado.findUnique({ where: { rut: dto.rut } })) {
       errores.push(`Ya existe un egresado con RUT ${dto.rut}`);
     }
     if (
-      dto.id_especialidad &&
-      !(await tx.especialidad.findUnique({ where: { id_especialidad: dto.id_especialidad } }))
+      dto.id_carrera &&
+      !(await tx.carrera.findUnique({ where: { id_carrera: dto.id_carrera } }))
     ) {
-      errores.push(`La especialidad ${dto.id_especialidad} no existe`);
+      errores.push(`La carrera ${dto.id_carrera} no existe`);
     }
     // La cuenta del egresado se crea con su correo principal (si no tiene correo, queda sin cuenta).
     if (dto.correos?.length) {
@@ -152,7 +220,13 @@ export class EgresadosService {
    * El correo con la contraseña se envía fuera de la transacción (ver enviarAcceso), cuando ya quedó guardado.
    */
   async crearEnTransaccion(tx: Tx, dto: CrearEgresadoDto, autor?: UsuarioToken) {
-    const { correos = [], telefonos = [], situacion_laboral, ...datos } = dto;
+    const { correos = [], telefonos = [], situacion_laboral, localidad_otra, fecha_nacimiento, fecha_titulacion, ...datosBase } = dto;
+    const datos = {
+      ...datosBase,
+      ...this.resolverUbicacion(dto),
+      fecha_nacimiento: fecha_nacimiento ? new Date(`${fecha_nacimiento}T00:00:00.000Z`) : undefined,
+      fecha_titulacion: fecha_titulacion ? new Date(`${fecha_titulacion}T00:00:00.000Z`) : undefined,
+    };
 
     let id_cuenta: number | undefined;
     let acceso: DatosAccesoEgresado | null = null;
@@ -311,13 +385,14 @@ export class EgresadosService {
   // HU-02: consultar
   async listar(filtro: FiltroEgresadosDto) {
     const rango =
-      filtro.anio_egreso_desde || filtro.anio_egreso_hasta
-        ? { gte: filtro.anio_egreso_desde, lte: filtro.anio_egreso_hasta }
+      filtro.anio_titulacion_desde || filtro.anio_titulacion_hasta
+        ? { gte: filtro.anio_titulacion_desde, lte: filtro.anio_titulacion_hasta }
         : undefined;
     const where: Prisma.egresadoWhereInput = {
-      id_especialidad: filtro.id_especialidad,
-      anio_egreso: filtro.anio_egreso ?? rango,
+      id_carrera: filtro.id_carrera,
+      anio_titulacion: filtro.anio_titulacion ?? rango,
       estado_perfil: filtro.estado_perfil,
+      localidad_pendiente_revision: filtro.localidad_pendiente_revision,
     };
     if (filtro.estado_laboral) {
       where.situaciones = { some: { es_actual: true, estado_laboral: filtro.estado_laboral } };
@@ -337,7 +412,7 @@ export class EgresadosService {
       this.prisma.egresado.findMany({
         where,
         include: {
-          especialidad: true,
+          carrera: true,
           correos: { where: { es_principal: true } },
           telefonos: { where: { es_principal: true } },
           situaciones: { where: { es_actual: true } },
@@ -353,19 +428,19 @@ export class EgresadosService {
   // Panel de Jefatura: cifras reales del directorio (antes eran valores de ejemplo).
   async metricas(filtro: FiltroMetricasEgresadosDto = {}) {
     if (
-      filtro.anio_egreso_desde !== undefined &&
-      filtro.anio_egreso_hasta !== undefined &&
-      filtro.anio_egreso_desde > filtro.anio_egreso_hasta
+      filtro.anio_titulacion_desde !== undefined &&
+      filtro.anio_titulacion_hasta !== undefined &&
+      filtro.anio_titulacion_desde > filtro.anio_titulacion_hasta
     ) {
-      throw new BadRequestException('anio_egreso_desde no puede ser mayor que anio_egreso_hasta');
+      throw new BadRequestException('anio_titulacion_desde no puede ser mayor que anio_titulacion_hasta');
     }
 
-    const rangoAnioEgreso = {
-      ...(filtro.anio_egreso_desde !== undefined ? { gte: filtro.anio_egreso_desde } : {}),
-      ...(filtro.anio_egreso_hasta !== undefined ? { lte: filtro.anio_egreso_hasta } : {}),
+    const rangoAnioTitulacion = {
+      ...(filtro.anio_titulacion_desde !== undefined ? { gte: filtro.anio_titulacion_desde } : {}),
+      ...(filtro.anio_titulacion_hasta !== undefined ? { lte: filtro.anio_titulacion_hasta } : {}),
     };
     const whereCohorte: Prisma.egresadoWhereInput =
-      Object.keys(rangoAnioEgreso).length > 0 ? { anio_egreso: rangoAnioEgreso } : {};
+      Object.keys(rangoAnioTitulacion).length > 0 ? { anio_titulacion: rangoAnioTitulacion } : {};
     const whereEgresadoConCorreo: Prisma.egresadoWhereInput = {
       ...whereCohorte,
       correos: { some: {} },
@@ -424,14 +499,14 @@ export class EgresadosService {
       ]);
     const porcentaje = (parte: number, base: number) => (base ? Math.round((parte / base) * 100) : 0);
 
-    const [gruposEspecialidad, gruposAnio, gruposCiudad] = await Promise.all([
+    const [gruposCarrera, gruposAnio, gruposCiudad] = await Promise.all([
       this.prisma.egresado.groupBy({
-        by: ['id_especialidad'],
+        by: ['id_carrera'],
         _count: { _all: true },
         where: whereCohorte,
       }),
       this.prisma.egresado.groupBy({
-        by: ['anio_egreso'],
+        by: ['anio_titulacion'],
         _count: { _all: true },
         where: whereCohorte,
       }),
@@ -442,33 +517,33 @@ export class EgresadosService {
       }),
     ]);
 
-    const idsEspecialidad = gruposEspecialidad
-      .map((grupo) => grupo.id_especialidad)
+    const idsCarrera = gruposCarrera
+      .map((grupo) => grupo.id_carrera)
       .filter((id): id is number => id !== null);
-    const especialidades = await this.prisma.especialidad.findMany({
-      where: { id_especialidad: { in: idsEspecialidad } },
-      select: { id_especialidad: true, nombre: true },
+    const carreras = await this.prisma.carrera.findMany({
+      where: { id_carrera: { in: idsCarrera } },
+      select: { id_carrera: true, nombre: true },
     });
-    const nombresEspecialidad = new Map(especialidades.map((e) => [e.id_especialidad, e.nombre]));
-    const porEspecialidad = gruposEspecialidad
+    const nombresCarrera = new Map(carreras.map((e) => [e.id_carrera, e.nombre]));
+    const porCarrera = gruposCarrera
       .map((grupo) => ({
-        especialidad: grupo.id_especialidad
-          ? nombresEspecialidad.get(grupo.id_especialidad) ?? 'Sin especialidad'
-          : 'Sin especialidad',
+        carrera: grupo.id_carrera
+          ? nombresCarrera.get(grupo.id_carrera) ?? 'Sin carrera'
+          : 'Sin carrera',
         cantidad: grupo._count._all,
       }))
-      .sort((a, b) => b.cantidad - a.cantidad || a.especialidad.localeCompare(b.especialidad));
+      .sort((a, b) => b.cantidad - a.cantidad || a.carrera.localeCompare(b.carrera));
 
-    const porAnioEgreso = gruposAnio
+    const porAnioTitulacion = gruposAnio
       .map((grupo) => ({
-        anio_egreso: grupo.anio_egreso,
-        etiqueta: grupo.anio_egreso === null ? 'Sin especificar' : String(grupo.anio_egreso),
+        anio_titulacion: grupo.anio_titulacion,
+        etiqueta: grupo.anio_titulacion === null ? 'Sin especificar' : String(grupo.anio_titulacion),
         cantidad: grupo._count._all,
       }))
       .sort((a, b) => {
-        if (a.anio_egreso === null) return b.anio_egreso === null ? 0 : 1;
-        if (b.anio_egreso === null) return -1;
-        return a.anio_egreso - b.anio_egreso;
+        if (a.anio_titulacion === null) return b.anio_titulacion === null ? 0 : 1;
+        if (b.anio_titulacion === null) return -1;
+        return a.anio_titulacion - b.anio_titulacion;
       });
 
     const ciudades = new Map<string, number>();
@@ -519,8 +594,8 @@ export class EgresadosService {
           select: {
             inscripciones: {
               where:
-                Object.keys(rangoAnioEgreso).length > 0
-                  ? { egresado: { is: { anio_egreso: rangoAnioEgreso } } }
+                Object.keys(rangoAnioTitulacion).length > 0
+                  ? { egresado: { is: { anio_titulacion: rangoAnioTitulacion } } }
                   : {},
             },
           },
@@ -530,8 +605,8 @@ export class EgresadosService {
             asistencias: {
               where: {
                 asistio: true,
-                ...(Object.keys(rangoAnioEgreso).length
-                  ? { egresado: { is: { anio_egreso: rangoAnioEgreso } } }
+                ...(Object.keys(rangoAnioTitulacion).length
+                  ? { egresado: { is: { anio_titulacion: rangoAnioTitulacion } } }
                   : {}),
               },
               select: { id_egresado: true },
@@ -545,8 +620,8 @@ export class EgresadosService {
               select: {
                 respuestas: {
                   where:
-                    Object.keys(rangoAnioEgreso).length > 0
-                      ? { egresado: { is: { anio_egreso: rangoAnioEgreso } } }
+                    Object.keys(rangoAnioTitulacion).length > 0
+                      ? { egresado: { is: { anio_titulacion: rangoAnioTitulacion } } }
                       : {},
                 },
               },
@@ -580,8 +655,8 @@ export class EgresadosService {
         porcentaje_actualizados_12_meses: porcentaje(perfilesActualizados, total),
       },
       demografia: {
-        por_especialidad: porEspecialidad,
-        por_anio_egreso: porAnioEgreso,
+        por_carrera: porCarrera,
+        por_anio_titulacion: porAnioTitulacion,
         por_ciudad: porCiudad,
       },
       empleabilidad: {
@@ -638,7 +713,6 @@ export class EgresadosService {
       include: INCLUDE_DETALLE,
     });
     if (!egresado) throw new NotFoundException('Egresado no encontrado');
-    const limite = limiteEdicionEgreso(egresado.fecha_creacion);
     const situacionActual = egresado.situaciones.find((situacion) => situacion.es_actual);
     const movimientoSituacion = situacionActual
       ? await this.prisma.movimiento_perfil.findFirst({
@@ -649,25 +723,39 @@ export class EgresadosService {
       : null;
     return {
       ...egresado,
-      edicion_egreso_hasta: limite,
-      puede_editar_egreso: limite > new Date(),
       ultima_actualizacion_situacion_laboral: movimientoSituacion?.fecha ?? (situacionActual ? egresado.fecha_creacion : null),
     };
   }
 
-  // El egresado edita su perfil; los datos de egreso solo durante el primer año.
   async actualizarMiPerfil(usuario: UsuarioToken, dto: ActualizarMiPerfilDto) {
     const id_egresado = this.idPropio(usuario);
-    const actual = await this.existeOFalla(id_egresado);
-    const tocaEgreso = CAMPOS_EGRESO.some(
-      (campo) => dto[campo] !== undefined && dto[campo] !== actual[campo],
-    );
-    if (tocaEgreso && limiteEdicionEgreso(actual.fecha_creacion) <= new Date()) {
-      throw new ForbiddenException(
-        'Ya pasó el año que tenías para modificar tus datos de egreso. Pide el cambio a la Secretaría.',
-      );
-    }
     return this.actualizar(id_egresado, dto, usuario);
+  }
+
+  async cambiarMiCorreo(usuario: UsuarioToken, dto: CambiarMiCorreoDto) {
+    const id = this.idPropio(usuario);
+    const cuenta = await this.prisma.cuenta.findUnique({ where: { id_cuenta: usuario.sub } });
+    if (!cuenta || !cuenta.activo || !(await bcrypt.compare(dto.contrasena_actual, cuenta.contrasena_hash))) {
+      throw new BadRequestException('La contraseña actual no es correcta');
+    }
+
+    await this.transaccionCorreo(async (tx) => {
+      const egresado = await tx.egresado.findUnique({ where: { id_egresado: id }, select: { id_cuenta: true } });
+      const cuentaActual = await tx.cuenta.findUnique({ where: { id_cuenta: usuario.sub } });
+      if (!egresado || egresado.id_cuenta !== usuario.sub || !cuentaActual?.activo) {
+        throw new ForbiddenException('La cuenta no corresponde al egresado');
+      }
+      if (cuentaActual.contrasena_hash !== cuenta.contrasena_hash) {
+        throw new ConflictException('La contraseña cambió; vuelve a intentarlo');
+      }
+      await this.guardarCorreoUnico(tx, id, dto.correo, usuario);
+    });
+
+    const payload: UsuarioToken = {
+      sub: usuario.sub, correo: dto.correo, rol: usuario.rol, id_egresado: id,
+      ...(usuario.temporal ? { temporal: true } : {}),
+    };
+    return { correo: dto.correo, access_token: await this.jwt.signAsync(payload) };
   }
 
   async historial(id_egresado: number) {
@@ -679,6 +767,28 @@ export class EgresadosService {
     });
   }
 
+  async aprobarLocalidad(id_egresado: number, localidad: AprobarLocalidadDto, autor: UsuarioToken) {
+    return this.prisma.$transaction(async (tx) => {
+      const resultado = await tx.egresado.updateMany({
+        where: { id_egresado, localidad_pendiente_revision: true, ...localidad },
+        data: { localidad_pendiente_revision: false },
+      });
+      if (!resultado.count) {
+        throw new BadRequestException('La localidad cambió o ya no está pendiente; actualiza la ficha');
+      }
+      await tx.movimiento_perfil.create({
+        data: {
+          id_egresado,
+          id_cuenta_autor: autor.sub,
+          campo: 'localidad_pendiente_revision',
+          valor_anterior: 'true',
+          valor_nuevo: 'false',
+        },
+      });
+      return tx.egresado.findUniqueOrThrow({ where: { id_egresado }, include: INCLUDE_DETALLE });
+    });
+  }
+
   // HU-02: actualizar
   async actualizar(
     id_egresado: number,
@@ -686,29 +796,60 @@ export class EgresadosService {
     autor: UsuarioToken,
   ) {
     const actual = await this.existeOFalla(id_egresado);
-    const datos = dto as ActualizarEgresadoDto;
-
+    const { fecha_nacimiento, fecha_titulacion, ...resto } = dto as ActualizarEgresadoDto;
+    const datos: Omit<ActualizarEgresadoDto, 'fecha_nacimiento' | 'fecha_titulacion'> & {
+      fecha_nacimiento?: Date;
+      fecha_titulacion?: Date;
+      localidad_pendiente_revision?: boolean;
+    } = {
+      ...resto,
+      fecha_nacimiento: fecha_nacimiento ? new Date(`${fecha_nacimiento}T00:00:00.000Z`) : undefined,
+      fecha_titulacion: fecha_titulacion ? new Date(`${fecha_titulacion}T00:00:00.000Z`) : undefined,
+      ...this.resolverUbicacion(dto as ActualizarEgresadoDto, actual),
+    };
+    const cambioPais = datos.pais_residencia !== undefined && datos.pais_residencia !== actual.pais_residencia;
+    if (cambioPais && dto.region_residencia === undefined) datos.region_residencia = null;
+    const cambioRegion = datos.region_residencia !== undefined && datos.region_residencia !== actual.region_residencia;
+    if ((cambioPais || cambioRegion) && dto.ciudad_residencia === undefined) {
+      Object.assign(datos, { ciudad_residencia: null, localidad_pendiente_revision: false });
+    }
     if (datos.rut && datos.rut !== actual.rut) {
       if (await this.prisma.egresado.findUnique({ where: { rut: datos.rut } })) {
         throw new ConflictException(`Ya existe un egresado con RUT ${datos.rut}`);
       }
     }
     if (
-      datos.id_especialidad &&
-      !(await this.prisma.especialidad.findUnique({
-        where: { id_especialidad: datos.id_especialidad },
+      datos.id_carrera &&
+      !(await this.prisma.carrera.findUnique({
+        where: { id_carrera: datos.id_carrera },
       }))
     ) {
-      throw new BadRequestException(`La especialidad ${datos.id_especialidad} no existe`);
+      throw new BadRequestException(`La carrera ${datos.id_carrera} no existe`);
     }
     const ingreso = datos.anio_ingreso ?? actual.anio_ingreso;
     const egreso = datos.anio_egreso ?? actual.anio_egreso;
     if (ingreso && egreso && egreso < ingreso) {
       throw new BadRequestException('anio_egreso no puede ser anterior a anio_ingreso');
     }
+    const titulacion = datos.anio_titulacion ?? actual.anio_titulacion;
+    if (ingreso && titulacion && titulacion < ingreso) {
+      throw new BadRequestException('anio_titulacion no puede ser anterior a anio_ingreso');
+    }
+    const erroresFechas = this.erroresFechas({
+      fecha_nacimiento,
+      fecha_titulacion: fecha_titulacion ?? actual.fecha_titulacion?.toISOString().slice(0, 10),
+      anio_titulacion: titulacion,
+    });
+    if (erroresFechas.length) throw new BadRequestException(erroresFechas);
 
     const cambios = CAMPOS_AUDITADOS.filter(
-      (campo) => datos[campo] !== undefined && datos[campo] !== actual[campo],
+      (campo) => {
+        const nuevo = datos[campo];
+        const anterior = actual[campo];
+        return nuevo !== undefined && (nuevo instanceof Date && anterior instanceof Date
+          ? nuevo.getTime() !== anterior.getTime()
+          : nuevo !== anterior);
+      },
     );
     if (!cambios.length) return this.obtener(id_egresado);
 
@@ -731,20 +872,11 @@ export class EgresadosService {
   }
 
   async agregarCorreo(id_egresado: number, dto: CorreoDto, autor: UsuarioToken) {
-    await this.existeOFalla(id_egresado);
-    const repetido = await this.prisma.egresado_correo.findUnique({
-      where: { id_egresado_correo: { id_egresado, correo: dto.correo } },
-    });
-    if (repetido) throw new ConflictException('El egresado ya tiene registrado ese correo');
-
-    const cantidad = await this.prisma.egresado_correo.count({ where: { id_egresado } });
-    return this.prisma.$transaction(async (tx) => {
-      const es_principal = dto.es_principal || cantidad === 0;
-      if (es_principal) {
-        await tx.egresado_correo.updateMany({ where: { id_egresado }, data: { es_principal: false } });
+    return this.transaccionCorreo(async (tx) => {
+      if (await tx.egresado_correo.findFirst({ where: { id_egresado } })) {
+        throw new ConflictException('El egresado ya tiene un correo; modifica el existente');
       }
-      await this.registrarMovimiento(tx, id_egresado, autor, 'correo', null, dto.correo);
-      return tx.egresado_correo.create({ data: { ...dto, id_egresado, es_principal } });
+      return this.guardarCorreoUnico(tx, id_egresado, dto.correo, autor, dto.tipo);
     });
   }
 
@@ -754,47 +886,67 @@ export class EgresadosService {
     dto: ActualizarCorreoDto,
     autor: UsuarioToken,
   ) {
-    const actual = await this.prisma.egresado_correo.findFirst({ where: { id_correo, id_egresado } });
-    if (!actual) throw new NotFoundException('Correo no encontrado para este egresado');
-    if (dto.es_principal === false && actual.es_principal) {
-      throw new BadRequestException('Marca otro correo como principal en lugar de desmarcar este');
-    }
-    if (dto.correo && dto.correo !== actual.correo) {
-      const repetido = await this.prisma.egresado_correo.findUnique({
-        where: { id_egresado_correo: { id_egresado, correo: dto.correo } },
-      });
-      if (repetido) throw new ConflictException('El egresado ya tiene registrado ese correo');
-    }
-    return this.prisma.$transaction(async (tx) => {
-      if (dto.es_principal) {
-        await tx.egresado_correo.updateMany({ where: { id_egresado }, data: { es_principal: false } });
-      }
-      if (dto.correo && dto.correo !== actual.correo) {
-        await this.registrarMovimiento(tx, id_egresado, autor, 'correo', actual.correo, dto.correo);
-      }
-      return tx.egresado_correo.update({ where: { id_correo }, data: dto });
+    if (dto.es_principal === false) throw new BadRequestException('El único correo debe ser principal');
+    return this.transaccionCorreo(async (tx) => {
+      const actual = await tx.egresado_correo.findFirst({ where: { id_correo, id_egresado } });
+      if (!actual) throw new NotFoundException('Correo no encontrado para este egresado');
+      return this.guardarCorreoUnico(tx, id_egresado, dto.correo ?? actual.correo, autor, dto.tipo);
     });
   }
 
   async eliminarCorreo(id_egresado: number, id_correo: number, autor: UsuarioToken) {
-    const actual = await this.prisma.egresado_correo.findFirst({ where: { id_correo, id_egresado } });
-    if (!actual) throw new NotFoundException('Correo no encontrado para este egresado');
-    await this.verificarQuedaContacto(id_egresado);
-
-    return this.prisma.$transaction(async (tx) => {
+    return this.transaccionCorreo(async (tx) => {
+      const actual = await tx.egresado_correo.findFirst({ where: { id_correo, id_egresado } });
+      if (!actual) throw new NotFoundException('Correo no encontrado para este egresado');
+      const egresado = await tx.egresado.findUnique({ where: { id_egresado }, include: { telefonos: true } });
+      if (!egresado) throw new NotFoundException('Egresado no encontrado');
+      if (egresado.id_cuenta) throw new BadRequestException('Una cuenta debe conservar su correo; modifícalo en lugar de eliminarlo');
+      if (!egresado.telefonos.length) throw new BadRequestException('El egresado debe conservar al menos un medio de contacto');
       await tx.egresado_correo.delete({ where: { id_correo } });
-      if (actual.es_principal) {
-        const siguiente = await tx.egresado_correo.findFirst({ where: { id_egresado } });
-        if (siguiente) {
-          await tx.egresado_correo.update({
-            where: { id_correo: siguiente.id_correo },
-            data: { es_principal: true },
-          });
-        }
-      }
       await this.registrarMovimiento(tx, id_egresado, autor, 'correo', actual.correo, null);
       return { mensaje: 'Correo eliminado' };
     });
+  }
+
+  private async transaccionCorreo<T>(accion: (tx: Tx) => Promise<T>): Promise<T> {
+    try {
+      return await this.prisma.$transaction(accion, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2002' || error.code === 'P2034')) {
+        throw new ConflictException('El correo ya está en uso o hubo un cambio simultáneo; revisa los datos e inténtalo de nuevo');
+      }
+      throw error;
+    }
+  }
+
+  private async guardarCorreoUnico(tx: Tx, id: number, correo: string, autor: UsuarioToken, tipo?: CorreoDto['tipo']) {
+    const egresado = await tx.egresado.findUnique({
+      where: { id_egresado: id },
+      include: { cuenta: true, correos: true },
+    });
+    if (!egresado) throw new NotFoundException('Egresado no encontrado');
+    if (egresado.correos.length > 1) throw new ConflictException('El egresado tiene más de un correo; corrige sus datos antes de continuar');
+    if (egresado.cuenta && egresado.cuenta.correo !== correo) {
+      const existente = await tx.cuenta.findUnique({ where: { correo } });
+      if (existente && existente.id_cuenta !== egresado.cuenta.id_cuenta) {
+        throw new ConflictException('Ya existe una cuenta con ese correo');
+      }
+      await tx.cuenta.update({
+        where: { id_cuenta: egresado.cuenta.id_cuenta },
+        data: { correo, fecha_verificacion: null },
+      });
+      await tx.codigo_recuperacion.updateMany({
+        where: { id_cuenta: egresado.cuenta.id_cuenta, fecha_uso: null },
+        data: { fecha_uso: new Date() },
+      });
+    }
+    const anterior = egresado.correos[0];
+    if (anterior?.correo !== correo) {
+      await this.registrarMovimiento(tx, id, autor, 'correo', anterior?.correo ?? null, correo);
+    }
+    return anterior
+      ? tx.egresado_correo.update({ where: { id_correo: anterior.id_correo }, data: { correo, tipo, es_principal: true } })
+      : tx.egresado_correo.create({ data: { id_egresado: id, correo, tipo, es_principal: true } });
   }
 
   async agregarTelefono(id_egresado: number, dto: TelefonoDto, autor: UsuarioToken) {
@@ -995,8 +1147,8 @@ export class EgresadosService {
     return (correos.find((c) => c.es_principal) ?? correos[0]).correo;
   }
 
-  private calcularEstadoPerfil(datos: { id_especialidad?: number; anio_egreso?: number }) {
-    return datos.id_especialidad && datos.anio_egreso
+  private calcularEstadoPerfil(datos: { id_carrera?: number; anio_titulacion?: number }) {
+    return datos.id_carrera && datos.anio_titulacion
       ? EstadoPerfil.ACTIVO
       : EstadoPerfil.INCOMPLETO;
   }

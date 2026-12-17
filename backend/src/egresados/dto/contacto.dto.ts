@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { TipoCorreo, TipoTelefono } from '@prisma/client';
-import { IsBoolean, IsEmail, IsEnum, IsOptional, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { Recortar, Minusculas } from '../../common/transformadores';
 
 export class CorreoDto {
@@ -42,3 +42,16 @@ export class TelefonoDto {
 
 export class ActualizarCorreoDto extends PartialType(CorreoDto) {}
 export class ActualizarTelefonoDto extends PartialType(TelefonoDto) {}
+
+export class CambiarMiCorreoDto {
+  @ApiProperty({ example: 'nuevo@example.com' })
+  @Minusculas()
+  @IsEmail({}, { message: 'correo debe ser un correo válido' })
+  @MaxLength(150)
+  correo: string;
+
+  @ApiProperty({ writeOnly: true })
+  @IsString()
+  @IsNotEmpty()
+  contrasena_actual: string;
+}

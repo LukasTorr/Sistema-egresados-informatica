@@ -83,7 +83,7 @@ function contactoRequerido(group: AbstractControl): ValidationErrors | null {
 
           <div class="field" [class.field--error]="invalido('requisitos')">
             <label for="requisitos">Requisitos *</label>
-            <textarea id="requisitos" rows="3" formControlName="requisitos" placeholder="Conocimientos, experiencia, especialidad, disponibilidad…"></textarea>
+            <textarea id="requisitos" rows="3" formControlName="requisitos" placeholder="Conocimientos, experiencia, carrera, disponibilidad…"></textarea>
             @if (invalido('requisitos')) { <span class="field__hint field__hint--error">Campo obligatorio</span> }
           </div>
 

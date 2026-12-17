@@ -4,7 +4,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 
 import { API_URL, mensajeError } from '../../../core/api';
 import { fechaCorta } from '../../../core/formato';
-import { CatalogosService, Especialidad } from '../../../core/services/catalogos.service';
+import { CatalogosService, Carrera } from '../../../core/services/catalogos.service';
 import { NotificacionesService } from '../../../core/services/notificaciones.service';
 
 interface Comunicacion {
@@ -13,7 +13,9 @@ interface Comunicacion {
   contenido: string;
   fecha_publicacion: string;
   total_destinatarios: number;
-  especialidad: Especialidad | null;
+  carrera: Carrera | null;
+  anio_titulacion_desde: number | null;
+  anio_titulacion_hasta: number | null;
   anio_egreso_desde: number | null;
   anio_egreso_hasta: number | null;
   canal: 'PORTAL' | 'CORREO' | 'PORTAL_Y_CORREO';
@@ -42,8 +44,8 @@ interface RecursoDestino {
 }
 
 function rangoValido(group: AbstractControl): ValidationErrors | null {
-  const desde = Number(group.get('anio_egreso_desde')?.value) || 0;
-  const hasta = Number(group.get('anio_egreso_hasta')?.value) || 0;
+  const desde = Number(group.get('anio_titulacion_desde')?.value) || 0;
+  const hasta = Number(group.get('anio_titulacion_hasta')?.value) || 0;
   return desde && hasta && desde > hasta ? { rangoInvalido: true } : null;
 }
 
@@ -59,7 +61,7 @@ export class ComunicacionesComponent {
   private readonly http = inject(HttpClient);
   private readonly notificaciones = inject(NotificacionesService);
 
-  readonly especialidades = inject(CatalogosService).especialidades;
+  readonly carreras = inject(CatalogosService).carreras;
   readonly publicadas = signal<Comunicacion[]>([]);
   readonly enviando = signal(false);
   readonly intentoFallido = signal(false);
@@ -72,9 +74,9 @@ export class ComunicacionesComponent {
     {
       titulo: ['', [Validators.required, Validators.maxLength(150)]],
       contenido: ['', Validators.required],
-      id_especialidad: [''],
-      anio_egreso_desde: [''],
-      anio_egreso_hasta: [''],
+      id_carrera: [''],
+      anio_titulacion_desde: [''],
+      anio_titulacion_hasta: [''],
       canal: ['PORTAL'],
       tipo_destino: ['GENERAL' as TipoDestino],
       id_destino: [''],
@@ -96,14 +98,18 @@ export class ComunicacionesComponent {
   }
 
   destinatarios(c: Comunicacion): string {
-    const filtros = [c.especialidad?.nombre, this.rango(c.anio_egreso_desde, c.anio_egreso_hasta)].filter(Boolean);
+    const filtros = [
+      c.carrera?.nombre,
+      this.rango(c.anio_titulacion_desde, c.anio_titulacion_hasta, 'titulación'),
+      this.rango(c.anio_egreso_desde, c.anio_egreso_hasta, 'egreso'),
+    ].filter(Boolean);
     return filtros.length ? filtros.join(' · ') : 'Todos los egresados';
   }
 
-  rango(desde: number | null, hasta: number | null): string | null {
-    if (desde && hasta) return desde === hasta ? `egreso ${desde}` : `egreso ${desde}–${hasta}`;
-    if (desde) return `egreso desde ${desde}`;
-    if (hasta) return `egreso hasta ${hasta}`;
+  rango(desde: number | null, hasta: number | null, tipo: string): string | null {
+    if (desde && hasta) return desde === hasta ? `${tipo} ${desde}` : `${tipo} ${desde}–${hasta}`;
+    if (desde) return `${tipo} desde ${desde}`;
+    if (hasta) return `${tipo} hasta ${hasta}`;
     return null;
   }
 
@@ -128,9 +134,9 @@ export class ComunicacionesComponent {
       .post<Comunicacion>(`${API_URL}/comunicaciones`, {
         titulo: v.titulo,
         contenido: v.contenido,
-        id_especialidad: v.id_especialidad ? Number(v.id_especialidad) : undefined,
-        anio_egreso_desde: v.anio_egreso_desde ? Number(v.anio_egreso_desde) : undefined,
-        anio_egreso_hasta: v.anio_egreso_hasta ? Number(v.anio_egreso_hasta) : undefined,
+        id_carrera: v.id_carrera ? Number(v.id_carrera) : undefined,
+        anio_titulacion_desde: v.anio_titulacion_desde ? Number(v.anio_titulacion_desde) : undefined,
+        anio_titulacion_hasta: v.anio_titulacion_hasta ? Number(v.anio_titulacion_hasta) : undefined,
         canal: v.canal,
         tipo_destino: v.tipo_destino,
         id_destino: v.tipo_destino === 'GENERAL' ? undefined : Number(v.id_destino),

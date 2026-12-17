@@ -130,6 +130,17 @@ export class AuthService {
       );
   }
 
+  cambiarCorreo(correo: string, contrasenaActual: string): Observable<unknown> {
+    return this.http.patch<{ correo: string; access_token: string }>(`${API_URL}/egresados/me/correo`, {
+      correo,
+      contrasena_actual: contrasenaActual,
+    }).pipe(
+      tap((res) => this.usuarioActual.update((u) =>
+        u ? { ...u, correo: res.correo, token: res.access_token } : u,
+      )),
+    );
+  }
+
   cerrarSesion(): void {
     this.usuarioActual.set(null);
   }

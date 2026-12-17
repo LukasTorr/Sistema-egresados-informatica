@@ -1,10 +1,12 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { API_URL, mensajeError } from '../../../core/api';
-import { CatalogosService, Especialidad } from '../../../core/services/catalogos.service';
+import { CatalogosService, Carrera } from '../../../core/services/catalogos.service';
+import { SelectorCiudadComponent } from '../../../shared/selector-ciudad/selector-ciudad.component';
+import { OPCIONES_SEXO, SelectorComponent } from '../../../shared/selector/selector.component';
 import { fechaHora } from '../actividades/actividades.model';
 
 interface Situacion {
@@ -21,18 +23,25 @@ interface EgresadoFila {
   nombres: string;
   apellido_paterno: string;
   apellido_materno: string | null;
-  anio_egreso: number | null;
+  anio_titulacion: number | null;
   estado_perfil: 'INCOMPLETO' | 'ACTIVO' | 'INACTIVO';
-  especialidad: Especialidad | null;
+  carrera: Carrera | null;
+  localidad_pendiente_revision: boolean;
   correos: { correo: string }[];
   telefonos: { telefono: string }[];
   situaciones: Situacion[];
 }
 
 interface EgresadoDetalle extends EgresadoFila {
-  id_especialidad: number | null;
+  id_carrera: number | null;
   ciudad_residencia: string | null;
+  pais_residencia: string | null;
+  region_residencia: string | null;
   anio_ingreso: number | null;
+  anio_egreso: number | null;
+  sexo: 'HOMBRE' | 'MUJER' | null;
+  fecha_nacimiento: string | null;
+  fecha_titulacion: string | null;
   fecha_actualizacion: string;
   correos: { id_correo: number; correo: string; tipo: string; es_principal: boolean }[];
   telefonos: { id_telefono: number; telefono: string; tipo: string; es_principal: boolean }[];
@@ -66,7 +75,7 @@ const ESTADOS_PERFIL: Record<string, string> = {
 @Component({
   selector: 'app-directorio',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, SelectorCiudadComponent, SelectorComponent],
   template: `
     <header class="head head--fila">
       <div>
@@ -90,35 +99,34 @@ const ESTADOS_PERFIL: Record<string, string> = {
           <input id="busqueda" type="search" formControlName="busqueda" placeholder="Ej: 12.345.678-5 o Rojas" />
         </div>
         <div class="field">
-          <label for="especialidad">Especialidad</label>
-          <select id="especialidad" formControlName="id_especialidad">
-            <option value="">Todas</option>
-            @for (e of especialidades(); track e.id_especialidad) { <option [value]="e.id_especialidad">{{ e.nombre }}</option> }
-          </select>
+          <label for="carrera">Carrera</label>
+          <app-selector inputId="carrera" nombre="carrera" [control]="filtros.controls.id_carrera"
+            [opciones]="opcionesCarreras()" vacio="Todas" />
         </div>
         <div class="field">
           <label for="estado_laboral">Situación laboral</label>
-          <select id="estado_laboral" formControlName="estado_laboral">
-            <option value="">Todas</option>
-            @for (e of estadosLaborales; track e[0]) { <option [value]="e[0]">{{ e[1] }}</option> }
-          </select>
+          <app-selector inputId="estado_laboral" nombre="situación laboral" [control]="filtros.controls.estado_laboral"
+            [opciones]="opcionesEstadosLaborales" vacio="Todas" />
         </div>
       </div>
       <div class="row row--4">
         <div class="field">
-          <label for="desde">Egreso desde</label>
-          <input id="desde" type="number" formControlName="anio_egreso_desde" placeholder="Ej: 2015" />
+          <label for="desde">Titulación desde</label>
+          <input id="desde" type="number" formControlName="anio_titulacion_desde" placeholder="Ej: 2015" />
         </div>
         <div class="field">
-          <label for="hasta">Egreso hasta</label>
-          <input id="hasta" type="number" formControlName="anio_egreso_hasta" placeholder="Ej: 2025" />
+          <label for="localidad-pendiente">Localidad</label>
+          <app-selector inputId="localidad-pendiente" nombre="localidad" [control]="filtros.controls.localidad_pendiente_revision"
+            [opciones]="opcionesLocalidad" vacio="Todas" />
+        </div>
+        <div class="field">
+          <label for="hasta">Titulación hasta</label>
+          <input id="hasta" type="number" formControlName="anio_titulacion_hasta" placeholder="Ej: 2025" />
         </div>
         <div class="field">
           <label for="estado_perfil">Perfil</label>
-          <select id="estado_perfil" formControlName="estado_perfil">
-            <option value="">Todos</option>
-            @for (e of estadosPerfil; track e[0]) { <option [value]="e[0]">{{ e[1] }}</option> }
-          </select>
+          <app-selector inputId="estado_perfil" nombre="perfil" [control]="filtros.controls.estado_perfil"
+            [opciones]="opcionesEstadosPerfil" vacio="Todos" />
         </div>
         <div class="acciones">
           <button type="button" class="btn btn--outline" (click)="limpiarFiltros()">Limpiar</button>
@@ -132,7 +140,7 @@ const ESTADOS_PERFIL: Record<string, string> = {
       <div class="tabla-wrap">
         <table class="tabla">
           <thead>
-            <tr><th>Egresado</th><th>RUT</th><th>Especialidad</th><th>Egreso</th><th>Situación</th><th>Perfil</th><th></th></tr>
+            <tr><th>Egresado</th><th>RUT</th><th>Carrera</th><th>Titulación</th><th>Situación</th><th>Perfil</th><th></th></tr>
           </thead>
           <tbody>
             @for (e of egresados(); track e.id_egresado) {
@@ -142,8 +150,8 @@ const ESTADOS_PERFIL: Record<string, string> = {
                   <span class="texto-suave">{{ e.correos.length ? e.correos[0].correo : 'Sin correo' }}</span>
                 </td>
                 <td>{{ e.rut }}</td>
-                <td>{{ e.especialidad?.nombre ?? '—' }}</td>
-                <td>{{ e.anio_egreso ?? '—' }}</td>
+                <td>{{ e.carrera?.nombre ?? '—' }}</td>
+                <td>{{ e.anio_titulacion ?? '—' }}</td>
                 <td>{{ situacion(e.situaciones[0]) }}</td>
                 <td>
                   <span class="estado" [class.estado--pendiente]="e.estado_perfil === 'INCOMPLETO'" [class.estado--off]="e.estado_perfil === 'INACTIVO'">
@@ -203,11 +211,9 @@ const ESTADOS_PERFIL: Record<string, string> = {
           </div>
           <div class="row row--4">
             <div class="field">
-              <label for="f-esp">Especialidad</label>
-              <select id="f-esp" formControlName="id_especialidad">
-                <option value="">Sin especialidad</option>
-                @for (e of especialidades(); track e.id_especialidad) { <option [value]="e.id_especialidad">{{ e.nombre }}</option> }
-              </select>
+              <label for="f-esp">Carrera</label>
+              <app-selector inputId="f-esp" nombre="carrera" [control]="form.controls.id_carrera"
+                [opciones]="opcionesCarreras()" vacio="Sin carrera" />
             </div>
             <div class="field">
               <label for="f-ing">Año de ingreso</label>
@@ -218,22 +224,59 @@ const ESTADOS_PERFIL: Record<string, string> = {
               <input id="f-egr" type="number" formControlName="anio_egreso" />
             </div>
             <div class="field">
+              <label for="f-tit">Año de titulación</label>
+              <input id="f-tit" type="number" formControlName="anio_titulacion" />
+            </div>
+            <div class="field">
               <label for="f-perfil">Estado del perfil</label>
-              <select id="f-perfil" formControlName="estado_perfil">
-                @for (e of estadosPerfil; track e[0]) { <option [value]="e[0]">{{ e[1] }}</option> }
-              </select>
+              <app-selector inputId="f-perfil" nombre="estado del perfil" [control]="form.controls.estado_perfil"
+                [opciones]="opcionesEstadosPerfil" [permitirVacio]="false" />
+            </div>
+          </div>
+          <div class="row row--3">
+            <div class="field">
+              <label for="f-sexo">Sexo</label>
+              <app-selector inputId="f-sexo" nombre="sexo" [control]="form.controls.sexo"
+                [opciones]="opcionesSexo" vacio="Sin informar" />
+            </div>
+            <div class="field">
+              <label for="f-nacimiento">Fecha de nacimiento</label>
+              <input id="f-nacimiento" type="date" formControlName="fecha_nacimiento" />
+            </div>
+            <div class="field">
+              <label for="f-fecha-tit">Fecha de titulación</label>
+              <input id="f-fecha-tit" type="date" formControlName="fecha_titulacion" />
             </div>
           </div>
           <div class="row row--2">
             <div class="field">
-              <label for="f-ciudad">Ciudad de residencia</label>
-              <input id="f-ciudad" type="text" formControlName="ciudad_residencia" />
+              <label for="f-pais">País de residencia</label>
+              <app-selector inputId="f-pais" nombre="país" [control]="form.controls.pais_residencia"
+                [opciones]="opcionesPaises()" vacio="Sin informar" [buscar]="true" (seleccionCambio)="cambiarPais()" />
             </div>
-            <div class="acciones">
-              <button type="submit" class="btn btn--primary" [disabled]="guardando() || form.pristine">
-                {{ guardando() ? 'Guardando…' : 'Guardar cambios' }}
-              </button>
+            <div class="field">
+              <label for="f-region">Región / estado / provincia</label>
+              <app-selector inputId="f-region" nombre="región" [control]="form.controls.region_residencia"
+                [opciones]="opcionesRegiones()" vacio="Sin informar / no aparece" [buscar]="true" (seleccionCambio)="cambiarRegion()" />
             </div>
+          </div>
+          <div class="row row--2">
+            <div class="field">
+              <app-selector-ciudad inputId="f-ciudad" [ciudad]="form.controls.ciudad_residencia"
+                [otra]="form.controls.localidad_otra" [ciudades]="ciudades()" [cargando]="cargandoCiudades()"
+                [paisSeleccionado]="!!form.controls.pais_residencia.value" />
+              @if (s.localidad_pendiente_revision) {
+                <span class="estado estado--info">Localidad pendiente de revisión</span>
+                <button type="button" class="btn-tabla" [disabled]="guardando()" (click)="aprobarLocalidad(s)">
+                  Aprobar localidad
+                </button>
+              }
+            </div>
+          </div>
+          <div class="acciones">
+            <button type="submit" class="btn btn--primary" [disabled]="guardando() || form.pristine">
+              {{ guardando() ? 'Guardando…' : 'Guardar cambios' }}
+            </button>
           </div>
         </form>
 
@@ -299,8 +342,13 @@ export class DirectorioComponent {
   readonly fechaHora = fechaHora;
   readonly estadosLaborales = Object.entries(ESTADOS_LABORALES);
   readonly estadosPerfil = Object.entries(ESTADOS_PERFIL);
+  readonly opcionesSexo = OPCIONES_SEXO;
+  readonly opcionesEstadosLaborales = this.estadosLaborales.map(([valor, etiqueta]) => ({ valor, etiqueta }));
+  readonly opcionesEstadosPerfil = this.estadosPerfil.map(([valor, etiqueta]) => ({ valor, etiqueta }));
+  readonly opcionesLocalidad = [{ valor: 'true', etiqueta: 'Pendiente de revisión' }];
 
-  readonly especialidades = inject(CatalogosService).especialidades;
+  readonly carreras = inject(CatalogosService).carreras;
+  readonly opcionesCarreras = computed(() => this.carreras().map((carrera) => ({ valor: String(carrera.id_carrera), etiqueta: carrera.nombre })));
   readonly egresados = signal<EgresadoFila[]>([]);
   readonly total = signal(0);
   readonly pagina = signal(1);
@@ -311,28 +359,46 @@ export class DirectorioComponent {
   readonly enviandoAcceso = signal(false);
   readonly mensajeOk = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly paises = signal<{ codigo: string; nombre: string }[]>([]);
+  readonly regiones = signal<{ codigo: string; nombre: string }[]>([]);
+  readonly ciudades = signal<string[]>([]);
+  readonly opcionesPaises = computed(() => this.paises().map((pais) => ({ valor: pais.codigo, etiqueta: pais.nombre })));
+  readonly opcionesRegiones = computed(() => this.regiones().map((region) => ({ valor: region.codigo, etiqueta: region.nombre })));
+  readonly cargandoCiudades = signal(false);
 
   readonly filtros = this.fb.nonNullable.group({
     busqueda: [''],
-    id_especialidad: [''],
+    id_carrera: [''],
     estado_laboral: [''],
     estado_perfil: [''],
-    anio_egreso_desde: [''],
-    anio_egreso_hasta: [''],
+    anio_titulacion_desde: [''],
+    anio_titulacion_hasta: [''],
+    localidad_pendiente_revision: [''],
   });
 
   readonly form = this.fb.nonNullable.group({
     nombres: ['', Validators.required],
     apellido_paterno: ['', Validators.required],
     apellido_materno: [''],
-    id_especialidad: [''],
+    sexo: [''],
+    fecha_nacimiento: [''],
+    fecha_titulacion: [''],
+    id_carrera: [''],
     anio_ingreso: [''],
     anio_egreso: [''],
+    anio_titulacion: [''],
+    pais_residencia: [''],
+    region_residencia: [''],
     ciudad_residencia: [''],
+    localidad_otra: [false],
     estado_perfil: ['INCOMPLETO'],
   });
 
   constructor() {
+    this.http.get<{ codigo: string; nombre: string }[]>(`${API_URL}/ubicaciones/paises`).subscribe({
+      next: (paises) => this.paises.set(paises),
+      error: (err) => this.error.set(mensajeError(err, 'No fue posible cargar los países.')),
+    });
     // El buscador de la barra superior llega como ?busqueda=…
     this.route.queryParamMap.subscribe((q) => {
       this.filtros.controls.busqueda.setValue(q.get('busqueda') ?? '');
@@ -391,12 +457,21 @@ export class DirectorioComponent {
           nombres: e.nombres,
           apellido_paterno: e.apellido_paterno,
           apellido_materno: e.apellido_materno ?? '',
-          id_especialidad: e.id_especialidad ? String(e.id_especialidad) : '',
+          sexo: e.sexo ?? '',
+          fecha_nacimiento: e.fecha_nacimiento?.slice(0, 10) ?? '',
+          fecha_titulacion: e.fecha_titulacion?.slice(0, 10) ?? '',
+          id_carrera: e.id_carrera ? String(e.id_carrera) : '',
           anio_ingreso: e.anio_ingreso ? String(e.anio_ingreso) : '',
           anio_egreso: e.anio_egreso ? String(e.anio_egreso) : '',
+          anio_titulacion: e.anio_titulacion ? String(e.anio_titulacion) : '',
+          pais_residencia: e.pais_residencia ?? '',
+          region_residencia: e.region_residencia ?? '',
           ciudad_residencia: e.ciudad_residencia ?? '',
+          localidad_otra: false,
           estado_perfil: e.estado_perfil,
         });
+        this.cargarRegiones(e.pais_residencia ?? '');
+        this.cargarCiudades(e.pais_residencia ?? '');
         this.cargarHistorial(id);
         setTimeout(() => document.getElementById('ficha')?.scrollIntoView({ behavior: 'smooth' }));
       },
@@ -406,6 +481,81 @@ export class DirectorioComponent {
 
   cerrar(): void {
     this.seleccionado.set(null);
+  }
+
+  cambiarPais(): void {
+    const pais = this.form.controls.pais_residencia.value;
+    this.form.patchValue({ region_residencia: '', ciudad_residencia: '', localidad_otra: false });
+    this.cargarRegiones(pais);
+    this.cargarCiudades(pais);
+  }
+
+  cambiarRegion(): void {
+    this.form.patchValue({ ciudad_residencia: '', localidad_otra: false });
+    this.cargarCiudades(this.form.controls.pais_residencia.value);
+  }
+
+  private cargarRegiones(pais: string): void {
+    this.regiones.set([]);
+    if (!pais) return;
+    this.http.get<{ codigo: string; nombre: string }[]>(`${API_URL}/ubicaciones/regiones`, { params: { pais } }).subscribe({
+      next: (regiones) => {
+        if (this.form.controls.pais_residencia.value === pais) this.regiones.set(regiones);
+      },
+      error: (err) => {
+        if (this.form.controls.pais_residencia.value === pais) this.error.set(mensajeError(err, 'No fue posible cargar las regiones.'));
+      },
+    });
+  }
+
+  private cargarCiudades(pais: string): void {
+    this.ciudades.set([]);
+    if (!pais) {
+      this.cargandoCiudades.set(false);
+      return;
+    }
+    this.cargandoCiudades.set(true);
+    const region = this.form.controls.region_residencia.value;
+    this.http.get<string[]>(`${API_URL}/ubicaciones/ciudades`, { params: { pais, ...(region ? { region } : {}) } }).subscribe({
+      next: (ciudades) => {
+        if (this.form.controls.pais_residencia.value === pais && this.form.controls.region_residencia.value === region) {
+          this.ciudades.set(ciudades);
+          this.cargandoCiudades.set(false);
+        }
+      },
+      error: (err) => {
+        if (this.form.controls.pais_residencia.value === pais && this.form.controls.region_residencia.value === region) {
+          this.cargandoCiudades.set(false);
+          this.error.set(mensajeError(err, 'No fue posible cargar las ciudades.'));
+        }
+      },
+    });
+  }
+
+  aprobarLocalidad(s: EgresadoDetalle): void {
+    if (!s.pais_residencia || !s.ciudad_residencia) {
+      this.error.set('La localidad pendiente no tiene país o ciudad.');
+      return;
+    }
+    if (!confirm(`¿Aprobar la localidad ${s.ciudad_residencia} para el país ${s.pais_residencia}?`)) return;
+    this.error.set(null);
+    this.guardando.set(true);
+    this.http.patch(`${API_URL}/egresados/${s.id_egresado}/localidad/aprobar`, {
+      pais_residencia: s.pais_residencia,
+      region_residencia: s.region_residencia,
+      ciudad_residencia: s.ciudad_residencia,
+    }).subscribe({
+      next: () => {
+        this.guardando.set(false);
+        this.mensajeOk.set('Localidad aprobada.');
+        this.irA(this.pagina());
+        this.abrir(s.id_egresado, true);
+      },
+      error: (err) => {
+        this.guardando.set(false);
+        this.error.set(mensajeError(err, 'No fue posible aprobar la localidad.'));
+      },
+    });
   }
 
   /** Genera una contraseña temporal nueva (o crea la cuenta si no tenía) y se la envía por correo. */
@@ -449,14 +599,31 @@ export class DirectorioComponent {
       return;
     }
     const v = this.form.getRawValue();
+    if (v.localidad_otra && !v.ciudad_residencia.trim()) {
+      this.error.set('Escribe el nombre de la otra localidad.');
+      return;
+    }
+    if (s.pais_residencia && !v.pais_residencia) {
+      this.error.set('Selecciona un país de residencia.');
+      return;
+    }
     const datos = {
       nombres: v.nombres,
       apellido_paterno: v.apellido_paterno,
       apellido_materno: v.apellido_materno || undefined,
-      id_especialidad: v.id_especialidad ? Number(v.id_especialidad) : undefined,
+      sexo: v.sexo || undefined,
+      fecha_nacimiento: v.fecha_nacimiento || undefined,
+      fecha_titulacion: v.fecha_titulacion || undefined,
+      id_carrera: v.id_carrera ? Number(v.id_carrera) : undefined,
       anio_ingreso: v.anio_ingreso ? Number(v.anio_ingreso) : undefined,
       anio_egreso: v.anio_egreso ? Number(v.anio_egreso) : undefined,
-      ciudad_residencia: v.ciudad_residencia || undefined,
+      anio_titulacion: v.anio_titulacion ? Number(v.anio_titulacion) : undefined,
+      pais_residencia: v.pais_residencia !== (s.pais_residencia ?? '') ? v.pais_residencia : undefined,
+      region_residencia: v.region_residencia !== (s.region_residencia ?? '') ? (v.region_residencia || null) : undefined,
+      ciudad_residencia: v.ciudad_residencia !== (s.ciudad_residencia ?? '') ||
+        (this.form.controls.localidad_otra.dirty && v.localidad_otra !== s.localidad_pendiente_revision)
+        ? v.ciudad_residencia : undefined,
+      localidad_otra: v.localidad_otra,
       estado_perfil: v.estado_perfil,
     };
     this.guardando.set(true);

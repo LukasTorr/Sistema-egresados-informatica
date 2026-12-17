@@ -24,7 +24,7 @@ const MARCA_EGRESADO = 'seed-demo';
 const VALOR_MARCA_EGRESADO = 'v1';
 const MARCA_ACTIVIDAD = 'DEMO · ';
 
-const ESPECIALIDADES = [
+const CARRERAS = [
   'Ingeniería Civil en Computación e Informática',
   'Ingeniería en Ciencia de Datos',
   'Ingeniería en Computación e Informática (Demo)',
@@ -124,21 +124,21 @@ function rangoSueldo(indice: number): RangoSueldo | null {
   return RANGOS_SUELDO[indice % RANGOS_SUELDO.length];
 }
 
-async function obtenerEspecialidades(): Promise<number[]> {
-  for (const nombre of ESPECIALIDADES) {
-    await prisma.especialidad.upsert({
+async function obtenerCarreras(): Promise<number[]> {
+  for (const nombre of CARRERAS) {
+    await prisma.carrera.upsert({
       where: { nombre },
       update: {},
       create: { nombre },
     });
   }
-  const especialidades = await prisma.especialidad.findMany({
-    where: { nombre: { in: ESPECIALIDADES } },
-    orderBy: { id_especialidad: 'asc' },
-    select: { id_especialidad: true },
+  const carreras = await prisma.carrera.findMany({
+    where: { nombre: { in: CARRERAS } },
+    orderBy: { id_carrera: 'asc' },
+    select: { id_carrera: true },
   });
-  if (!especialidades.length) throw new Error('No fue posible obtener especialidades para el seed demo.');
-  return especialidades.map((especialidad) => especialidad.id_especialidad);
+  if (!carreras.length) throw new Error('No fue posible obtener carreras para el seed demo.');
+  return carreras.map((carrera) => carrera.id_carrera);
 }
 
 async function comprobarRutDemoSeguro(ruts: string[]): Promise<void> {
@@ -168,7 +168,7 @@ async function comprobarRutDemoSeguro(ruts: string[]): Promise<void> {
   }
 }
 
-async function crearEgresados(especialidades: number[]): Promise<number[]> {
+async function crearEgresados(carreras: number[]): Promise<number[]> {
   const ruts = Array.from({ length: CANTIDAD_EGRESADOS }, (_, i) => rutDemo(i + 1));
   await comprobarRutDemoSeguro(ruts);
 
@@ -176,11 +176,11 @@ async function crearEgresados(especialidades: number[]): Promise<number[]> {
   for (let i = 0; i < CANTIDAD_EGRESADOS; i++) {
     const indice = i + 1;
     const rut = ruts[i];
-    const anio_egreso = indice % 17 === 0 ? null : 2004 + ((indice * 7) % 23);
-    const id_especialidad =
-      indice % 19 === 0 ? null : especialidades[(indice - 1) % especialidades.length];
+    const anio_titulacion = indice % 17 === 0 ? null : 2004 + ((indice * 7) % 23);
+    const id_carrera =
+      indice % 19 === 0 ? null : carreras[(indice - 1) % carreras.length];
     const estado_perfil =
-      !anio_egreso || !id_especialidad
+      !anio_titulacion || !id_carrera
         ? EstadoPerfil.INCOMPLETO
         : indice % 23 === 0
           ? EstadoPerfil.INACTIVO
@@ -189,10 +189,10 @@ async function crearEgresados(especialidades: number[]): Promise<number[]> {
       nombres: NOMBRES[(indice * 3) % NOMBRES.length],
       apellido_paterno: APELLIDOS[(indice * 5) % APELLIDOS.length],
       apellido_materno: APELLIDOS[(indice * 11 + 3) % APELLIDOS.length],
-      id_especialidad,
+      id_carrera,
       ciudad_residencia: indice % 14 === 0 ? null : CIUDADES[(indice * 5) % CIUDADES.length],
-      anio_ingreso: anio_egreso ? anio_egreso - 5 - (indice % 3) : null,
-      anio_egreso,
+      anio_ingreso: anio_titulacion ? anio_titulacion - 5 - (indice % 3) : null,
+      anio_titulacion,
       estado_perfil,
     };
 
@@ -226,11 +226,13 @@ async function crearEgresados(especialidades: number[]): Promise<number[]> {
 
     const correo = `egresado.demo.${String(indice).padStart(3, '0')}@example.test`;
     const telefono = `+569${String(10_000_000 + indice).slice(-8)}`;
-    await prisma.egresado_correo.deleteMany({ where: { id_egresado: egresado.id_egresado, correo } });
     await prisma.egresado_telefono.deleteMany({ where: { id_egresado: egresado.id_egresado, telefono } });
-    await prisma.egresado_correo.create({
-      data: { id_egresado: egresado.id_egresado, correo, tipo: TipoCorreo.PERSONAL, es_principal: true },
-    });
+    const correoExistente = await prisma.egresado_correo.findFirst({ where: { id_egresado: egresado.id_egresado } });
+    if (!correoExistente) {
+      await prisma.egresado_correo.create({
+        data: { id_egresado: egresado.id_egresado, correo, tipo: TipoCorreo.PERSONAL, es_principal: true },
+      });
+    }
     await prisma.egresado_telefono.create({
       data: { id_egresado: egresado.id_egresado, telefono, tipo: TipoTelefono.MOVIL, es_principal: true },
     });
@@ -508,8 +510,8 @@ async function main(): Promise<void> {
   }
 
   await comprobarCodigosActividadSeguro();
-  const especialidades = await obtenerEspecialidades();
-  const ids_egresados = await crearEgresados(especialidades);
+  const carreras = await obtenerCarreras();
+  const ids_egresados = await crearEgresados(carreras);
   await limpiarActividadesDemo();
   const resumen = await crearActividadesYEncuestas(autor.id_cuenta, ids_egresados);
 

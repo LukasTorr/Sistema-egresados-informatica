@@ -29,6 +29,7 @@ import {
 
 import { API_URL, mensajeError } from '../../../core/api';
 import { numero } from '../../../core/formato';
+import { descargarExcel } from '../../../core/excel';
 import { MetricasEgresados } from '../../../core/models/metricas.model';
 
 Chart.register(ArcElement, BarController, BarElement, CategoryScale, DoughnutController, Legend, LinearScale, Tooltip);
@@ -69,20 +70,20 @@ const TITULOS = [
       <p class="card error" role="alert">{{ error() }}</p>
     }
 
-    <section class="filtros-cohorte card" aria-label="Filtro por cohorte de egreso">
+    <section class="filtros-cohorte card" aria-label="Filtro por cohorte de titulación">
       <div class="campo-anio">
-        <label for="anio-egreso-desde">Año de egreso desde</label>
+        <label for="anio-egreso-desde">Año de titulación desde</label>
         <input id="anio-egreso-desde" type="number" min="1900" max="2200"
           [value]="anioDesde()" (input)="actualizarAnioDesde($event)" />
       </div>
       <div class="campo-anio">
-        <label for="anio-egreso-hasta">Año de egreso hasta</label>
+        <label for="anio-egreso-hasta">Año de titulación hasta</label>
         <input id="anio-egreso-hasta" type="number" min="1900" max="2200"
           [value]="anioHasta()" (input)="actualizarAnioHasta($event)" />
       </div>
       <div class="acciones-filtro">
-        <button class="boton-secundario" type="button" (click)="exportarCsv()" [disabled]="!datos() || cargando()">
-          Exportar evidencia CSV
+        <button class="boton-secundario" type="button" (click)="exportarExcel()" [disabled]="!datos() || cargando() || exportando()">
+          {{ exportando() ? 'Generando Excel…' : 'Exportar evidencia Excel' }}
         </button>
       </div>
       @if (errorFiltro()) {
@@ -97,7 +98,7 @@ const TITULOS = [
           Actualizando las métricas del panel…
         } @else {
           @if (filtroAplicado().desde !== null || filtroAplicado().hasta !== null) {
-            Panel filtrado por año de egreso:
+            Panel filtrado por año de titulación:
             {{ filtroAplicado().desde ?? 'sin límite inferior' }}–{{ filtroAplicado().hasta ?? 'sin límite superior' }}.
           } @else {
             Panel mostrando todas las cohortes.
@@ -141,15 +142,15 @@ const TITULOS = [
         <h2 class="seccion__titulo">Demografía</h2>
         <div class="desgloses__grid">
           <article class="card desglose">
-            <h3 class="card__label">Por especialidad</h3>
+            <h3 class="card__label">Por carrera</h3>
             <div class="chart-wrap">
-              <canvas #especialidadChart role="img" aria-label="Gráfico de egresados por especialidad"
-                [style.height.px]="alturaGrafico(d.demografia.por_especialidad.length)"></canvas>
+              <canvas #carreraChart role="img" aria-label="Gráfico de egresados por carrera"
+                [style.height.px]="alturaGrafico(d.demografia.por_carrera.length)"></canvas>
             </div>
             <table class="distribucion">
               <tbody>
-                @for (fila of d.demografia.por_especialidad; track fila.especialidad) {
-                  <tr><th>{{ fila.especialidad }}</th><td>{{ numero(fila.cantidad) }}</td></tr>
+                @for (fila of d.demografia.por_carrera; track fila.carrera) {
+                  <tr><th>{{ fila.carrera }}</th><td>{{ numero(fila.cantidad) }}</td></tr>
                 } @empty {
                   <tr><td colspan="2">Sin datos</td></tr>
                 }
@@ -158,14 +159,14 @@ const TITULOS = [
           </article>
 
           <article class="card desglose">
-            <h3 class="card__label">Por año de egreso</h3>
+            <h3 class="card__label">Por año de titulación</h3>
             <div class="chart-wrap">
-              <canvas #anioChart role="img" aria-label="Gráfico de egresados por año de egreso"
-                [style.height.px]="alturaGrafico(d.demografia.por_anio_egreso.length)"></canvas>
+              <canvas #anioChart role="img" aria-label="Gráfico de egresados por año de titulación"
+                [style.height.px]="alturaGrafico(d.demografia.por_anio_titulacion.length)"></canvas>
             </div>
             <table class="distribucion">
               <tbody>
-                @for (fila of d.demografia.por_anio_egreso; track fila.etiqueta) {
+                @for (fila of d.demografia.por_anio_titulacion; track fila.etiqueta) {
                   <tr><th>{{ fila.etiqueta }}</th><td>{{ numero(fila.cantidad) }}</td></tr>
                 } @empty {
                   <tr><td colspan="2">Sin datos</td></tr>
@@ -412,7 +413,7 @@ export class JefaturaInicioComponent implements OnDestroy {
   private temporizadorFiltro: number | null = null;
   private filtroPendiente: { desde: number | null; hasta: number | null } | null = null;
 
-  @ViewChild('especialidadChart') private especialidadCanvas?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('carreraChart') private carreraCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('anioChart') private anioCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('ciudadChart') private ciudadCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('empleabilidadChart') private empleabilidadCanvas?: ElementRef<HTMLCanvasElement>;
@@ -424,6 +425,7 @@ export class JefaturaInicioComponent implements OnDestroy {
   readonly datos = signal<MetricasEgresados | null>(null);
   readonly metricas = signal<Tarjeta[]>(TITULOS.map((titulo) => ({ titulo, valor: '…', detalle: '' })));
   readonly cargando = signal(false);
+  readonly exportando = signal(false);
   readonly anioDesde = signal('');
   readonly anioHasta = signal('');
   readonly errorFiltro = signal<string | null>(null);
@@ -499,8 +501,8 @@ export class JefaturaInicioComponent implements OnDestroy {
     this.cargando.set(true);
     this.error.set(null);
     let params = new HttpParams();
-    if (filtro.desde !== null) params = params.set('anio_egreso_desde', filtro.desde);
-    if (filtro.hasta !== null) params = params.set('anio_egreso_hasta', filtro.hasta);
+    if (filtro.desde !== null) params = params.set('anio_titulacion_desde', filtro.desde);
+    if (filtro.hasta !== null) params = params.set('anio_titulacion_hasta', filtro.hasta);
     this.http
       .get<MetricasEgresados>(`${API_URL}/egresados/metricas`, { params })
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -533,15 +535,14 @@ export class JefaturaInicioComponent implements OnDestroy {
     this.cargarMetricas(filtro);
   }
 
-  exportarCsv(): void {
+  async exportarExcel(): Promise<void> {
     const m = this.datos();
     if (!m) return;
 
     const filtro = this.filtroAplicado();
     const filas: (string | number)[][] = [
-      ['Sección', 'Indicador', 'Cantidad', 'Porcentaje'],
-      ['Filtro', 'Año de egreso desde', filtro.desde ?? 'Sin límite'],
-      ['Filtro', 'Año de egreso hasta', filtro.hasta ?? 'Sin límite'],
+      ['Filtro', 'Año de titulación desde', filtro.desde ?? 'Sin límite'],
+      ['Filtro', 'Año de titulación hasta', filtro.hasta ?? 'Sin límite'],
       ['Resumen', 'Total egresados', m.total_egresados, 100],
       ['Resumen', 'Perfiles completos', m.perfiles_completos, m.porcentaje_perfiles_completos],
       ['Resumen', 'Empleabilidad reportada', m.con_situacion_laboral, m.porcentaje_empleabilidad],
@@ -556,8 +557,8 @@ export class JefaturaInicioComponent implements OnDestroy {
         m.contactabilidad.perfiles_actualizados_12_meses,
         m.contactabilidad.porcentaje_actualizados_12_meses,
       ],
-      ...m.demografia.por_anio_egreso.map((item) => ['Cohorte', item.etiqueta, item.cantidad, '']),
-      ...m.demografia.por_especialidad.map((item) => ['Demografía', item.especialidad, item.cantidad, '']),
+      ...m.demografia.por_anio_titulacion.map((item) => ['Cohorte', item.etiqueta, item.cantidad, '']),
+      ...m.demografia.por_carrera.map((item) => ['Demografía', item.carrera, item.cantidad, '']),
       ...m.demografia.por_ciudad.map((item) => ['Demografía', item.ciudad, item.cantidad, '']),
       ...m.empleabilidad.por_estado_actual.map((item) => ['Empleo', item.etiqueta, item.cantidad, item.porcentaje]),
       ...m.sueldos.distribucion_por_rango.map((item) => ['Sueldo', item.etiqueta, item.cantidad, item.porcentaje]),
@@ -570,41 +571,38 @@ export class JefaturaInicioComponent implements OnDestroy {
       ['Global', 'Informes de cierre', m.informes_cierre, ''],
       ['Global', 'Asistencia promedio en informes de cierre', m.asistencia_promedio, '%'],
     ];
-    const csv = `\uFEFF${filas.map((fila) => fila.map((celda) => this.celdaCsv(celda)).join(';')).join('\r\n')}`;
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const enlace = document.createElement('a');
-    enlace.href = url;
-    enlace.download = `egresados-acreditacion-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(enlace);
-    enlace.click();
-    enlace.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
-  }
-
-  private celdaCsv(valor: string | number): string {
-    let texto = String(valor);
-    if (/^[\s]*[=+\-@]/.test(texto)) texto = `'${texto}`;
-    return `"${texto.replace(/"/g, '""')}"`;
+    this.exportando.set(true);
+    try {
+      await descargarExcel(
+        { columnas: ['Sección', 'Indicador', 'Cantidad', 'Porcentaje'], filas },
+        'Evidencia',
+        `egresados-acreditacion-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      );
+    } catch {
+      this.error.set('No fue posible generar el archivo Excel de evidencia.');
+    } finally {
+      this.exportando.set(false);
+    }
   }
 
   private actualizarGraficos(m: MetricasEgresados): void {
     this.destruirGraficos();
-    const especialidad = m.demografia.por_especialidad;
-    const anio = m.demografia.por_anio_egreso;
+    const carrera = m.demografia.por_carrera;
+    const anio = m.demografia.por_anio_titulacion;
     const ciudad = m.demografia.por_ciudad;
     const estados = m.empleabilidad.por_estado_actual;
     const rangos = m.sueldos.distribucion_por_rango;
     const actividades = m.participacion.actividades_recientes;
 
-    this.agregarGrafico(this.canvas(this.especialidadCanvas, 'especialidad'), {
+    this.agregarGrafico(this.canvas(this.carreraCanvas, 'carrera'), {
       type: 'bar',
       data: {
-        labels: especialidad.map((fila) => fila.especialidad),
-        datasets: [{ label: 'Egresados', data: especialidad.map((fila) => fila.cantidad), backgroundColor: '#3978c5' }],
+        labels: carrera.map((fila) => fila.carrera),
+        datasets: [{ label: 'Egresados', data: carrera.map((fila) => fila.cantidad), backgroundColor: '#3978c5' }],
       },
       options: this.opcionesBarras(true),
     });
-    this.agregarGrafico(this.canvas(this.anioCanvas, 'año de egreso'), {
+    this.agregarGrafico(this.canvas(this.anioCanvas, 'año de titulación'), {
       type: 'bar',
       data: {
         labels: anio.map((fila) => fila.etiqueta),

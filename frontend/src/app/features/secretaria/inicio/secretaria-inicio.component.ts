@@ -82,7 +82,7 @@ export class SecretariaInicioComponent {
           incompletos.datos.map((e) => ({
             nombre: [e.nombres, e.apellido_paterno, e.apellido_materno].filter(Boolean).join(' '),
             rut: e.rut,
-            cohorte: e.anio_egreso ? String(e.anio_egreso) : '—',
+            cohorte: e.anio_titulacion ? String(e.anio_titulacion) : '—',
             ultima: new Date(e.fecha_actualizacion).toLocaleDateString('es-CL'),
             estado: e.situaciones?.length ? 'Perfil incompleto' : 'Sin datos laborales',
             tono: e.situaciones?.length ? 'warn' : 'danger',

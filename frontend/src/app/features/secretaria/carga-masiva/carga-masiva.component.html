@@ -8,34 +8,9 @@
 }
 
 <section class="card">
-  <h2 class="card__title">Flujo de la carga</h2>
-  <ol class="pasos">
-    <li class="paso" [class.paso--hecho]="plantillaDescargada()">
-      <strong>Descargar plantilla</strong>
-      CSV con las columnas en el orden correcto.
-    </li>
-    <li class="paso" [class.paso--hecho]="!!archivo()">
-      <strong>Completar y seleccionar</strong>
-      Una fila por egresado. RUT, nombres, apellido paterno y estado laboral son obligatorios.
-    </li>
-    <li class="paso" [class.paso--hecho]="resultado()?.simulacion">
-      <strong>Validar</strong>
-      Revisa los errores por fila sin guardar nada.
-    </li>
-    <li class="paso" [class.paso--hecho]="resultado() && !resultado()!.simulacion">
-      <strong>Cargar</strong>
-      Se guardan las filas válidas y a cada egresado con correo se le envía su contraseña temporal.
-      Las filas con error se informan para corregirlas.
-    </li>
-  </ol>
-
-  <div class="acciones acciones--inicio">
-    <button type="button" class="btn btn--outline" (click)="descargarPlantilla()">Descargar plantilla CSV</button>
-  </div>
-</section>
-
-<section class="card">
   <h2 class="card__title">Archivo</h2>
+  <p>Admite el CSV de Registraduría y el formato general. En Registraduría, los dos primeros componentes del nombre se usan como apellidos; los años de nacimiento 70–99 se interpretan como 1970–1999 y 00–69 como 2000–2069.</p>
+  <p>La carga de Registraduría no crea cuentas ni envía correos y no guarda ningún registro si hay errores.</p>
   <div class="field">
     <label for="archivo">Archivo CSV (máx. 5 MB, separado por ";" o ",")</label>
     <input id="archivo" type="file" accept=".csv,text/csv" (change)="elegirArchivo($event)" />
@@ -46,6 +21,9 @@
     </button>
     <button type="button" class="btn btn--primary" [disabled]="!archivo() || procesando()" (click)="procesar(false)">
       {{ procesando() === 'cargar' ? 'Cargando…' : 'Cargar egresados' }}
+    </button>
+    <button type="button" class="btn btn--outline" [disabled]="exportando()" (click)="descargarEgresados()">
+      {{ exportando() ? 'Generando Excel…' : 'Descargar egresados Excel' }}
     </button>
   </div>
 </section>

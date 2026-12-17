@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
-export class EspecialidadDto {
+export class CarreraDto {
   @ApiProperty({ example: 'Ingeniería Civil en Computación e Informática' })
   @IsString()
   @IsNotEmpty()

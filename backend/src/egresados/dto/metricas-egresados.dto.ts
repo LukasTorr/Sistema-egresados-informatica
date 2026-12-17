@@ -1,19 +1,19 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { EstadoLaboral, RangoSueldo } from '@prisma/client';
 
-class ConteoEspecialidadDto {
+class ConteoCarreraDto {
   @ApiProperty({ example: 'Ingeniería Civil en Computación e Informática' })
-  especialidad!: string;
+  carrera!: string;
 
   @ApiProperty({ example: 120 })
   cantidad!: number;
 }
 
-class ConteoAnioEgresoDto {
+class ConteoAnioTitulacionDto {
   @ApiProperty({ type: Number, nullable: true, example: 2020 })
-  anio_egreso!: number | null;
+  anio_titulacion!: number | null;
 
-  @ApiProperty({ example: '2020', description: '“Sin especificar” cuando anio_egreso es null' })
+  @ApiProperty({ example: '2020', description: '“Sin especificar” cuando anio_titulacion es null' })
   etiqueta!: string;
 
   @ApiProperty({ example: 20 })
@@ -77,11 +77,11 @@ class ActividadRecienteDto {
 }
 
 class DemografiaEgresadosDto {
-  @ApiProperty({ type: [ConteoEspecialidadDto] })
-  por_especialidad!: ConteoEspecialidadDto[];
+  @ApiProperty({ type: [ConteoCarreraDto] })
+  por_carrera!: ConteoCarreraDto[];
 
-  @ApiProperty({ type: [ConteoAnioEgresoDto] })
-  por_anio_egreso!: ConteoAnioEgresoDto[];
+  @ApiProperty({ type: [ConteoAnioTitulacionDto] })
+  por_anio_titulacion!: ConteoAnioTitulacionDto[];
 
   @ApiProperty({ type: [ConteoCiudadDto] })
   por_ciudad!: ConteoCiudadDto[];

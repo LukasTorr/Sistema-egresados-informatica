@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { EspecialidadesController } from './especialidades.controller';
-import { EspecialidadesService } from './especialidades.service';
+import { CarrerasController } from './especialidades.controller';
+import { CarrerasService } from './especialidades.service';
 
 @Module({
-  controllers: [EspecialidadesController],
-  providers: [EspecialidadesService],
+  controllers: [CarrerasController],
+  providers: [CarrerasService],
 })
-export class EspecialidadesModule {}
+export class CarrerasModule {}
